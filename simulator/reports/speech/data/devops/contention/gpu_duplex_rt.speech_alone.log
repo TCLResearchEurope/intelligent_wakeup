@@ -1,0 +1,37 @@
+init: session.created in 2624 ms
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/base_events.py", line 687, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/home/tcl/projects/aibox-sim/scripts/duplex_probe.py", line 140, in main
+    await asyncio.sleep(max(0.0, t0 + (i + 1) - time.perf_counter()))
+  File "/usr/lib/python3.12/asyncio/tasks.py", line 665, in sleep
+    return await future
+           ^^^^^^^^^^^^
+asyncio.exceptions.CancelledError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/tcl/projects/aibox-sim/scripts/duplex_probe.py", line 182, in <module>
+    asyncio.run(main())
+  File "/usr/lib/python3.12/asyncio/runners.py", line 194, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/runners.py", line 123, in run
+    raise KeyboardInterrupt()
+KeyboardInterrupt
+Task exception was never retrieved
+future: <Task finished name='Task-2' coro=<main.<locals>.reader() done, defined at /home/tcl/projects/aibox-sim/scripts/duplex_probe.py:104> exception=ConnectionClosedError(Close(code=1011, reason=''), Close(code=<CloseCode.INTERNAL_ERROR: 1011>, reason=''), False)>
+Traceback (most recent call last):
+  File "/home/tcl/projects/aibox-sim/scripts/duplex_probe.py", line 107, in reader
+    async for raw in ws:
+  File "/home/tcl/.cache/uv/environments-v2/duplex-probe-e070247c13a091e9/lib/python3.12/site-packages/websockets/asyncio/connection.py", line 238, in __aiter__
+    yield await self.recv()
+          ^^^^^^^^^^^^^^^^^
+  File "/home/tcl/.cache/uv/environments-v2/duplex-probe-e070247c13a091e9/lib/python3.12/site-packages/websockets/asyncio/connection.py", line 323, in recv
+    raise self.close_exc
+websockets.exceptions.ConnectionClosedError: sent 1011 (internal error); then received 1011 (internal error)

@@ -1,0 +1,13 @@
+# combos rerun after the keep-alive fix + stacked tricks
+combo-pk3-kk cold 3 4 sherpa-asr:/srv/llm/models/asr/sherpa/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 kokoro:/srv/llm/models/tts/kokoro-v1.0-variants/model_quantized.onnx
+combo-pk3-kk warm 3 4 sherpa-asr:/srv/llm/models/asr/sherpa/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 kokoro:/srv/llm/models/tts/kokoro-v1.0-variants/model_quantized.onnx
+combo-pk3-kk-trim warm 3 4 sherpa-asr:/srv/llm/models/asr/sherpa/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 kokoro:/srv/llm/models/tts/kokoro-v1.0-variants/model_quantized.onnx --trim
+sep-pk3 warm 3 4 sherpa-asr:/srv/llm/models/asr/sherpa/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 --trim
+sherpa-pk3-optext-trim warm 3 4 sherpa-asr:/srv/llm/models/mlq-p2/pk3/optext,kind=nemo_transducer --trim
+pk3i8mm-optext cold 3 4 sherpa-asr:/srv/llm/models/mlq-p2/parakeet-v3-i8mm-optext
+pk3i8mm-optext warm 3 4 sherpa-asr:/srv/llm/models/mlq-p2/parakeet-v3-i8mm-optext
+pk3i8mm-optext-trim warm 3 4 sherpa-asr:/srv/llm/models/mlq-p2/parakeet-v3-i8mm-optext --trim
+kk-optextdata cold 3 4 kokoro:/srv/llm/models/mlq-p2/kokoro/int8dyn-optextdata.onnx,opt=disable
+kk-optextdata warm 3 4 kokoro:/srv/llm/models/mlq-p2/kokoro/int8dyn-optextdata.onnx,opt=disable
+best-combo-i8mm-kk cold 3 4 sherpa-asr:/srv/llm/models/mlq-p2/parakeet-v3-i8mm-optext kokoro:/srv/llm/models/mlq-p2/kokoro/int8dyn-optextdata.onnx,opt=disable --trim
+best-combo-i8mm-kk warm 3 4 sherpa-asr:/srv/llm/models/mlq-p2/parakeet-v3-i8mm-optext kokoro:/srv/llm/models/mlq-p2/kokoro/int8dyn-optextdata.onnx,opt=disable --trim

@@ -1,0 +1,22 @@
+# Qwen3.8 Flash-Next UD-Q4_K_XL on 1 x RTX 3090 + node RAM: the MoE expert weights stay in host memory
+# (--cpu-moe, loaded with --no-mmap so the NAS page cache cannot evict them), attention / shared weights and the
+# KV cache on the GPU. Same answers as ../flash-next, fewer tokens/s (expert matmuls on 32 CPU threads).
+# Needs ~120 GiB free RAM on the node (dragon / giant have 256 GB).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+configMapGenerator:
+  - name: iwsim-llm
+    behavior: merge
+    literals:
+      - LLM_CTX=65536
+      - LLM_ARGS=--reasoning-budget 0 --cpu-moe --no-mmap --threads 32
+patches:
+  - target: {kind: Deployment, name: iwsim-llm}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: {cpu: "32", memory: 128Gi, nvidia.com/gpu: "1"}
+          limits: {cpu: "40", memory: 150Gi, nvidia.com/gpu: "1"}

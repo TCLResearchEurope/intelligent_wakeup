@@ -1,0 +1,100 @@
+# The simulator: the same image as the Docker/Windows profile (docker/), CPU only. Push-to-talk ASR/TTS bundles
+# run in this pod on the CPU; the LLM is the iwsim-llm Service. Open it with
+#   kubectl port-forward svc/iwsim 8765:8765   ->  http://localhost:8765   (the mic needs localhost or https)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: iwsim
+spec:
+  replicas: 1                          # one writer: SQLite sessions + embedded Qdrant live in /app/data
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: iwsim
+  template:
+    metadata:
+      labels:
+        app: iwsim
+    spec:
+      affinity:
+        nodeAffinity:                  # the 3090 nodes have 128 cores; the speech bundles are CPU-bound
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - {key: gpu, operator: In, values: [rtx3090]}
+        podAffinity:                   # next to the LLM: one hop less per token stream
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: iwsim-llm
+      tolerations:
+        - key: schedule
+          operator: Exists
+      imagePullSecrets:
+        - name: gitlab-auth
+      securityContext:
+        runAsUser: 1000                # image user iwsim; owns the NAS data dir
+        runAsGroup: 1000
+      containers:
+        - name: iwsim
+          image: iwsim-image
+          args: ["serve"]
+          env:
+            - {name: IWSIM_SWITCH_BACKEND, value: fixed}          # one LLM, no model switching / video
+            - {name: IWSIM_LLM_URL, value: "http://iwsim-llm:8080/v1"}
+            - {name: IWSIM_QWEN_URL, value: "http://iwsim-llm:8080"}
+            - name: IWSIM_LLM_MODEL
+              valueFrom: {configMapKeyRef: {name: iwsim-llm, key: LLM_ALIAS}}
+            - name: IWSIM_QWEN_ID
+              valueFrom: {configMapKeyRef: {name: iwsim-llm, key: LLM_ALIAS}}
+            - name: IWSIM_LLM_LABEL
+              valueFrom: {configMapKeyRef: {name: iwsim-llm, key: LLM_LABEL}}
+            - {name: IWSIM_MEMORY, value: "true"}
+            - {name: IWSIM_WEATHER, value: "true"}
+            - {name: IWSIM_PTT_THREADS, value: "4"}
+            - {name: IWSIM_TZ, value: Europe/Warsaw}
+            - {name: IWSIM_CHECK, value: auto}                    # full checks on a new image, then quick
+            - {name: IWSIM_CHECK_STRICT, value: "1"}
+            - {name: NVIDIA_VISIBLE_DEVICES, value: none}         # no GPU in this pod
+          ports:
+            - name: http
+              containerPort: 8765
+          resources:
+            requests: {cpu: "4", memory: 8Gi}
+            limits: {cpu: "16", memory: 24Gi}
+          startupProbe:                # boot checks run first (full mode: bundle self-tests, a few minutes)
+            httpGet: {path: /api/ui, port: http}
+            periodSeconds: 10
+            failureThreshold: 90       # 15 min
+          readinessProbe:
+            httpGet: {path: /api/ui, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/ui, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          volumeMounts:
+            - {name: data, mountPath: /app/data}
+      volumes:
+        - name: data
+          hostPath:
+            path: /nas/projects/st/models/msowanski/intelligent-wakeup-sim/data   # NAS_ROOT/data
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: iwsim
+spec:
+  selector:
+    app: iwsim
+  ports:
+    - name: http
+      port: 8765
+      targetPort: http

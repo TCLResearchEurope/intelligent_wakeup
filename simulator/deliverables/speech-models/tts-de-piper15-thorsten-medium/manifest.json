@@ -1,0 +1,164 @@
+{
+ "format": "iwsim-speech-bundle/1",
+ "name": "tts-de-piper15-thorsten-medium",
+ "task": "tts",
+ "language": "de",
+ "languages": [
+  "de"
+ ],
+ "model": "Piper 1.5 VITS de_DE-thorsten-medium (rhasspy/piper-voices retrain)",
+ "quant": "fp32",
+ "weights_dir": "/srv/llm/speech-bundles/tts-de-piper15-thorsten-medium",
+ "source_url": "https://huggingface.co/rhasspy/piper-voices (piper 1.5 de_DE-thorsten-medium)",
+ "licence": {
+  "spdx": "CC0-1.0",
+  "attribution": "Piper 1.5 voice de_DE thorsten (medium): Thorsten-Voice dataset by Thorsten Mueller (CC0), fine-tuned from the rdh base model (CC0); Piper voices by the Open Home Foundation / rhasspy.",
+  "runtime_note": "Runtime G2P is espeak-ng (GPL-3.0-or-later) via phonemizer + espeakng-loader: legal review (07 §5). The Piper runtime itself (piper1-gpl) is NOT used: the bundle runner has its own frontend (no GPL Piper code).",
+  "components": [
+   {
+    "file": "de_DE-thorsten-medium.onnx, de_DE-thorsten-medium.onnx.json",
+    "spdx": "CC0-1.0"
+   }
+  ]
+ },
+ "runtime": {
+  "engine": "piper15",
+  "python": ">=3.10",
+  "packages": {
+   "onnxruntime": "1.32.0",
+   "phonemizer": "3.6.0",
+   "espeakng-loader": "0.2.4",
+   "numpy": ">=1.24"
+  },
+  "device": "cpu",
+  "config": {
+   "model": "@de_DE-thorsten-medium.onnx"
+  }
+ },
+ "recommended_threads": 4,
+ "input": "UTF-8 text (caller normalises numbers, dates, currency)",
+ "output": "wav 22.05 kHz mono int16",
+ "selftest": {
+  "input": "Guten Tag. Morgen wird es in Berlin sonnig, bei etwa achtzehn Grad."
+ },
+ "metrics": [
+  {
+   "name": "warm load: ready (model loaded)",
+   "value": 0.2684,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/tts-de-piper15-thorsten-medium/loadtime-idle-warm.json"
+  },
+  {
+   "name": "warm load: first result",
+   "value": 0.3269,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/tts-de-piper15-thorsten-medium/loadtime-idle-warm.json"
+  },
+  {
+   "name": "peak RSS (whole process, selftest)",
+   "value": 163.3,
+   "unit": "MiB",
+   "condition": "loadtime sampler",
+   "source": "reports/speech/data/devops/bundles/tts-de-piper15-thorsten-medium/loadtime-idle-warm.json"
+  },
+  {
+   "name": "cold load: ready (model loaded)",
+   "value": 0.2977,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/tts-de-piper15-thorsten-medium/loadtime-idle-cold.json"
+  },
+  {
+   "name": "cold load: first result",
+   "value": 0.3596,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/tts-de-piper15-thorsten-medium/loadtime-idle-cold.json"
+  },
+  {
+   "name": "fullcold load: ready (model loaded)",
+   "value": 0.5228,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/tts-de-piper15-thorsten-medium/loadtime-idle-fullcold.json"
+  },
+  {
+   "name": "fullcold load: first result",
+   "value": 0.5863,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/tts-de-piper15-thorsten-medium/loadtime-idle-fullcold.json"
+  },
+  {
+   "name": "TTFA p50 (whole reply) tts-smoke-de",
+   "value": 0.0319,
+   "unit": "s",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=piper15-de-thorsten, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  },
+  {
+   "name": "TTFA p50 (whole reply) tts-smoke-de",
+   "value": 0.0689,
+   "unit": "s",
+   "condition": "llm-decode, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=piper15-de-thorsten, lang=de, texts=tts-smoke-de, threads=4, condition=llm-decode)"
+  },
+  {
+   "name": "RTF p50 tts-smoke-de",
+   "value": 0.0122,
+   "unit": "",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=piper15-de-thorsten, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  },
+  {
+   "name": "round-trip WER tts-smoke-de",
+   "value": 25.0,
+   "unit": "%",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=piper15-de-thorsten, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  },
+  {
+   "name": "UTMOS tts-smoke-de",
+   "value": 3.451,
+   "unit": "",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=piper15-de-thorsten, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  }
+ ],
+ "build": {
+  "sources": [
+   {
+    "src": "/srv/llm/models/tts/p2/piper15-de_DE-thorsten-medium/de_DE-thorsten-medium.onnx",
+    "dst": "de_DE-thorsten-medium.onnx"
+   },
+   {
+    "src": "/srv/llm/models/tts/p2/piper15-de_DE-thorsten-medium/de_DE-thorsten-medium.onnx.json",
+    "dst": "de_DE-thorsten-medium.onnx.json"
+   },
+   {
+    "src": "/srv/llm/models/tts/p2/piper15-de_DE-thorsten-medium/MODEL_CARD",
+    "dst": "MODEL_CARD"
+   }
+  ]
+ },
+ "files": [
+  {
+   "path": "MODEL_CARD",
+   "size": 427,
+   "sha256": "c638118fb06eb07d59e60270097c250cf2de81a037320a8a6306fec652ad13b0"
+  },
+  {
+   "path": "de_DE-thorsten-medium.onnx",
+   "size": 63221984,
+   "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f"
+  },
+  {
+   "path": "de_DE-thorsten-medium.onnx.json",
+   "size": 6455,
+   "sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9"
+  }
+ ],
+ "size_mib": 60.3
+}

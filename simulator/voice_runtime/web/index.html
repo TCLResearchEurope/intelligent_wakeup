@@ -1,0 +1,1286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Intelligent Wakeup Sim</title>
+<style>
+  :root {
+    /* Intelligent Wakeup Sim: gold -> orange -> TCL red -> rose gold */
+    --gold: #f6b23c; --orange: #f07a22; --red: #e1251b; --rose: #c98478;
+    --grad: linear-gradient(135deg, var(--gold) 0%, var(--orange) 35%, var(--red) 70%, var(--rose) 100%);
+    --bg: #fbf9f8; --surface: #ffffff; --surface-2: #f6f1ef; --ink: #1c1918; --ink-2: #3b3533;
+    --muted: #82766f; --line: #ede5e1; --accent: #e1251b; --accent-2: #f07a22; --accent-ink: #ffffff;
+    --accent-soft: #fdebe5; --user: #f8ece7; --ok: #2f8a57; --warn: #c7830f; --err: #c4261c;
+    --shadow: 0 1px 2px rgba(60,20,10,.05), 0 10px 30px rgba(120,40,20,.08);
+    --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --serif: var(--sans);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141112; --surface: #1e1a1b; --surface-2: #282223; --ink: #f4efed; --ink-2: #dcd3d0;
+      --muted: #a8998f; --line: #342b2b; --accent: #ff4a3d; --accent-2: #ff9a3c; --accent-ink: #ffffff;
+      --accent-soft: #3a2121; --user: #2c2222; --ok: #6fd19a; --warn: #f2b85b; --err: #ff7b70;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; display: flex; }
+  .main { flex: 1; min-width: 0; height: 100dvh; display: flex; flex-direction: column; }
+
+  /* ---------- sidebar ---------- */
+  aside { width: 268px; flex: none; height: 100dvh; display: flex; flex-direction: column; gap: 6px; padding: 12px 10px;
+          background: var(--surface-2); border-right: 1px solid var(--line); transition: margin-left .2s; }
+  body.side-closed aside { margin-left: -268px; }
+  .side-top { display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px; }
+  .newchat { flex: 1; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 12px; cursor: pointer;
+             border: 1.5px solid transparent; font-weight: 600; color: var(--ink);
+             background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--grad) border-box; }
+  .newchat:hover { box-shadow: 0 2px 10px rgba(225,37,27,.15); }
+  .iconbtn { width: 34px; height: 34px; border-radius: 10px; border: 0; background: transparent; color: var(--muted);
+             display: grid; place-items: center; cursor: pointer; flex: none; }
+  .iconbtn:hover { background: var(--surface); color: var(--ink); }
+  .side-label { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 10px 10px 4px; }
+  #sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+  .sess { position: relative; display: flex; flex-direction: column; padding: 8px 34px 8px 10px; border-radius: 10px; cursor: pointer; }
+  .sess:hover { background: var(--surface); }
+  .sess.active { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+  .sess .t { font-size: 13.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sess .d { font-size: 11.5px; color: var(--muted); }
+  .sess .del { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; opacity: 0; }
+  .sess:hover .del { opacity: 1; }
+  .side-empty { color: var(--muted); font-size: 13px; padding: 6px 10px; }
+  .membtn { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line);
+            background: var(--surface); cursor: pointer; color: var(--ink-2); font-size: 13.5px; }
+  .membtn:hover { border-color: var(--accent-2); }
+  .membtn .n { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .membtn svg { color: var(--accent-2); }
+  /* ---------- resource monitor (sidebar) ---------- */
+  .monitor { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; border-radius: 12px; cursor: pointer;
+             border: 1px solid var(--line); background: var(--surface); text-align: left; }
+  .monitor:hover { border-color: var(--accent-2); }
+  .mcell { min-width: 0; }
+  .mh { display: flex; justify-content: space-between; align-items: baseline; font-size: 10.5px; line-height: 1.2; margin-bottom: 3px; }
+  .mh span { color: var(--muted); font-weight: 600; letter-spacing: .05em; }
+  .mh b { font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .mcell canvas { display: block; width: 100%; height: 24px; border-radius: 4px; background: var(--surface-2); }
+
+  /* ---------- system monitor window ---------- */
+  .panel.wide { width: min(1040px, 100%); max-height: 90dvh; }
+  #sysBody { overflow-y: auto; padding: 14px 16px 18px; display: grid; gap: 14px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .tile { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .tile .k { font-size: 12px; color: var(--muted); }
+  .tile .v { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .tile .v small { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+  .tile .s { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 720px) { .charts { grid-template-columns: 1fr; } .tile .v { font-size: 20px; } }
+  .chart { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 8px; }
+  .chart h4, .block h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+  .chart h4 .lg { font-weight: 500; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .chart h4 .lg i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+  .chart canvas { width: 100%; height: 120px; display: block; }
+  .block { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  #cores { display: grid; grid-template-columns: repeat(32, 1fr); gap: 3px; height: 56px; align-items: end; }
+  #cores div { background: var(--surface-2); border-radius: 3px; height: 100%; position: relative; overflow: hidden; }
+  #cores div i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--gold); border-radius: 3px; transition: height .4s; }
+  .stack { display: flex; height: 16px; border-radius: 8px; overflow: hidden; background: var(--surface-2); margin: 6px 0 8px; }
+  .stack i { height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend span i { width: 10px; height: 10px; border-radius: 3px; }
+  table.procs { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.procs th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  table.procs td { padding: 6px; border-bottom: 1px solid var(--line); }
+  table.procs td.n { text-align: right; } table.procs th.n { text-align: right; }
+  table.procs tr:last-child td { border-bottom: 0; }
+  .foot { font-size: 11.5px; color: var(--muted); }
+  #sideToggle { display: none; }
+  body.side-closed #sideToggle { display: grid; }
+  .scrim { display: none; }
+  @media (max-width: 860px) {
+    aside { position: fixed; z-index: 20; left: 0; top: 0; box-shadow: var(--shadow); }
+    body:not(.side-open) aside { margin-left: -268px; }
+    body.side-open .scrim { display: block; position: fixed; inset: 0; z-index: 15; background: rgba(0,0,0,.25); }
+    #sideToggle { display: grid !important; }
+    #sideClose { display: none; }
+  }
+
+  /* ---------- memory panel ---------- */
+  .modal { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: rgba(20,10,8,.35); padding: 16px; }
+  .modal.open { display: grid; }
+  .panel { width: min(560px, 100%); max-height: 80dvh; display: flex; flex-direction: column; background: var(--surface);
+           border-radius: 18px; box-shadow: var(--shadow); border: 1px solid var(--line); overflow: hidden; }
+  .panel header { position: static; background: transparent; border-bottom: 1px solid var(--line); padding: 14px 16px; }
+  .panel h3 { margin: 0; font-size: 16px; }
+  .panel .sub { color: var(--muted); font-size: 12.5px; }
+  #memList { overflow-y: auto; padding: 8px; }
+  .mem { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 10px; }
+  .mem:hover { background: var(--surface-2); }
+  .mem .dot2 { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--grad); flex: none; }
+  .mem .txt { flex: 1; font-size: 14px; }
+  .mem .when { display: block; font-size: 11.5px; color: var(--muted); }
+  .recalled { cursor: help; }
+  button, select { font: inherit; color: inherit; }
+
+  /* ---------- header ---------- */
+  header { flex: none; z-index: 5; display: flex; align-items: center; gap: 12px;
+           padding: 10px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent);
+           backdrop-filter: blur(8px); border-bottom: 1px solid transparent; }
+  header.scrolled { border-bottom-color: var(--line); }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -.01em; }
+  .brand { font-size: 16px; } .brand span { font-weight: 700; letter-spacing: -.02em; }
+  .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; white-space: nowrap;
+          border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+          color: var(--ink-2); font-size: 13.5px; cursor: pointer; }
+  .pill:hover { background: var(--surface-2); }
+  select.pill { appearance: none; padding-right: 30px; max-width: 56vw; text-overflow: ellipsis;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 15px, calc(100% - 11px) 15px; background-size: 5px 5px; background-repeat: no-repeat; }
+  select.pill:disabled { opacity: .6; cursor: default; }
+  .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .status[data-s="listening"] .dot { background: var(--ok); }
+  .status[data-s="hearing"] .dot { background: var(--ok); animation: pulse 1s infinite; }
+  .status[data-s="thinking"] .dot { background: var(--warn); animation: pulse .8s infinite; }
+  .status[data-s="speaking"] .dot { background: var(--red); animation: pulse .6s infinite; }
+  .status[data-s="connecting"] .dot { background: var(--warn); }
+  .status[data-s="error"] .dot { background: var(--err); }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.8); } }
+
+  /* ---------- thread ---------- */
+  #scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; scroll-behavior: smooth; }
+  #thread { max-width: 760px; margin: 0 auto; padding: 24px 16px 40px; }
+  .empty { text-align: center; padding: 12vh 8px 0; }
+  .empty h2 { font: 700 34px/1.2 var(--sans); letter-spacing: -.03em; margin: 18px 0 8px; }
+  .gradtext { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .empty p { color: var(--muted); margin: 0 auto 26px; max-width: 460px; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; text-align: left; }
+  .mode-card { border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 14px 15px;
+               cursor: pointer; transition: border-color .15s, transform .15s; }
+  .mode-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .mode-card.sel { border-color: transparent; box-shadow: 0 0 0 3px var(--accent-soft);
+    background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--grad) border-box; border: 1.5px solid transparent; }
+  .mode-card b { display: block; font-weight: 600; margin-bottom: 3px; }
+  .mode-card span { color: var(--muted); font-size: 13px; }
+
+  .msg { margin: 22px 0; animation: rise .22s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  .msg.user { display: flex; justify-content: flex-end; }
+  .msg.user .bubble { background: var(--user); border: 1px solid color-mix(in srgb, var(--rose) 22%, transparent); border-radius: 18px 18px 4px 18px; padding: 10px 16px;
+                      max-width: 82%; white-space: pre-wrap; word-break: break-word; }
+  .msg.user.partial .bubble { background: transparent; border: 1px dashed var(--line); color: var(--muted); font-style: italic; }
+  .msg.bot { display: grid; grid-template-columns: 30px 1fr; gap: 14px; }
+  .avatar { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+            background: var(--grad); color: #fff; margin-top: 1px; box-shadow: 0 2px 8px rgba(225,37,27,.25); }
+  .msg.bot.speaking .avatar svg { animation: talk .9s ease-in-out infinite; }
+  @keyframes talk { 50% { transform: scaleY(.7); } }
+  .body { min-width: 0; }
+  .text { font: 16px/1.65 var(--sans); color: var(--ink); word-break: break-word; }
+  .text p { margin: 0 0 .7em; } .text p:last-child { margin-bottom: 0; }
+  .text ul, .text ol { margin: .2em 0 .7em; padding-left: 1.3em; }
+  .text code { font: 13.5px var(--mono); background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  .caret::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%;
+                  background: var(--grad); vertical-align: middle; animation: pulse .9s infinite; }
+  .thinking { display: inline-flex; gap: 5px; padding: 8px 0; }
+  .thinking i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+  .thinking i:nth-child(2) { animation-delay: .2s; } .thinking i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  details.tool { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; margin: 8px 0 12px;
+                 font-size: 13.5px; overflow: hidden; }
+  details.tool summary { list-style: none; display: flex; align-items: center; gap: 9px; padding: 9px 12px; cursor: pointer; color: var(--ink-2); }
+  details.tool summary::-webkit-details-marker { display: none; }
+  details.tool summary .chev { margin-left: auto; transition: transform .15s; color: var(--muted); }
+  details.tool[open] summary .chev { transform: rotate(90deg); }
+  details.tool .ico { color: var(--accent-2); flex: none; }
+  details.tool.err .ico, details.tool.err .name { color: var(--err); }
+  details.tool .name { font-weight: 600; }
+  details.tool .arg { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  details.tool .ms { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  details.tool pre { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface-2);
+                     font: 12.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+  .meta { margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .meta b { font-weight: 600; color: var(--ink-2); }
+  .trace { display: none; margin: 6px 0 6px 44px; font: 12px/1.45 var(--mono); color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+  body.show-trace .trace { display: block; }
+  .notice { margin: 16px auto; max-width: 560px; padding: 10px 14px; border-radius: 12px; font-size: 13.5px;
+            background: color-mix(in srgb, var(--err) 12%, var(--surface)); color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 30%, transparent); }
+
+  /* ---------- composer ---------- */
+  .dock { flex: none; padding: 0 16px calc(14px + env(safe-area-inset-bottom)); position: relative; }
+  .dock::before { content: ""; position: absolute; left: 0; right: 0; top: -28px; height: 28px; pointer-events: none;
+                  background: linear-gradient(to bottom, transparent, var(--bg)); }
+  .composer { max-width: 760px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line);
+              border-radius: 22px; box-shadow: var(--shadow); padding: 12px 12px 12px 18px; }
+  .live { min-height: 24px; color: var(--muted); font: 15.5px/1.5 var(--sans); padding: 2px 0 8px; }
+  .live.has { color: var(--ink-2); }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  textarea#say { width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink);
+                 font: 15.5px/1.5 var(--sans); padding: 2px 0 10px; max-height: 168px; display: block; }
+  textarea#say::placeholder { color: var(--muted); }
+  .send { width: 38px; height: 38px; flex: none; border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
+          background: var(--surface-2); color: var(--muted); display: grid; place-items: center; transition: background .15s, transform .1s; }
+  .send:not(:disabled) { background: var(--grad); color: #fff; border-color: transparent; }
+  .send:not(:disabled):hover { transform: scale(1.05); }
+  .send:disabled { cursor: default; }
+  .live { display: none; }
+  .live.show { display: block; }
+  .msg.user .typed { display: block; text-align: right; font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px;
+          border: 1px solid var(--line); background: transparent; color: var(--ink-2); font-size: 13px; cursor: pointer; user-select: none; }
+  .chip:hover { background: var(--surface-2); }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--ink); }
+  .chip[disabled] { opacity: .45; cursor: default; }
+  canvas#wave { flex: 1; height: 36px; min-width: 40px; }
+  .mic { position: relative; width: 48px; height: 48px; flex: none; border-radius: 50%; border: 0; cursor: pointer;
+         background: var(--grad); color: #fff; display: grid; place-items: center; transition: transform .1s;
+         box-shadow: 0 4px 14px rgba(225,37,27,.35); }
+  .mic:hover { transform: scale(1.04); }
+  .mic:active { transform: scale(.97); }
+  .mic .ring { position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--accent-2); opacity: 0; transition: opacity .1s, transform .08s; }
+  .mic.on .ring { opacity: .45; }
+  .mic.on { background: var(--ink); color: var(--bg); box-shadow: none; }
+  .hint { max-width: 760px; margin: 8px auto 0; text-align: center; font-size: 12px; color: var(--muted); }
+  video#video { display: none; width: 112px; border-radius: 10px; border: 1px solid var(--line); }
+  video#video.on { display: block; }
+  /* ---------- push-to-talk timing breakdown ---------- */
+  .wf { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); font-size: 12px; }
+  .wf .sum { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wf .sum b { color: var(--ink); font-weight: 600; }
+  .wf .row { display: grid; grid-template-columns: 118px minmax(0, 1fr) 210px; gap: 8px; align-items: center; min-height: 19px; }
+  .wf .row .n { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wf .tr { position: relative; height: 9px; background: var(--surface-2); border-radius: 3px; }
+  .wf .tr i { position: absolute; top: 0; bottom: 0; border-radius: 3px; min-width: 2px; }
+  .wf .row .v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+  .wf .foot2 { margin-top: 6px; color: var(--muted); }
+  .wf.unload { max-width: 640px; margin: 14px 0 14px 44px; border-style: dashed; }
+  @media (max-width: 560px) { .wf.unload { margin-left: 0; } }
+  /* loaded speech models (push-to-talk keeps them between spoken turns) */
+  .models { display: none; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; border-radius: 999px; min-width: 0;
+            border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  body.ptt-mode .models { display: inline-flex; }
+  body.ptt-mode #mute, body.ptt-mode #cam { display: none; }   /* echo guard / camera: continuous and duplex modes only */
+  .models svg { flex: none; color: var(--muted); }
+  .models .mdot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+  .models .mtxt { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .models .mtxt b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .models[data-s="loading"] .mdot { background: var(--warn); animation: pulse .8s infinite; }
+  .models[data-s="loaded"] { background: var(--surface); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); color: var(--ink-2); }
+  .models[data-s="loaded"] .mdot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
+  .models[data-s="loaded"] svg { color: var(--ok); }
+  .mrel { display: none; height: 26px; padding: 0 10px; border-radius: 999px; border: 0; cursor: pointer; font-size: 12px; font-weight: 600;
+          background: var(--accent-soft); color: var(--accent); }
+  .mrel:hover { background: var(--accent); color: var(--accent-ink); }
+  .models[data-s="loaded"] .mrel { display: inline-block; }
+  @media (max-width: 700px) { .models .mtxt { max-width: 34vw; } }
+  /* ---------- model switcher (LLM <-> MiniMax H3 video) ---------- */
+  .llmsw { position: relative; }
+  .llmbtn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+            background: var(--surface); color: var(--ink-2); font-size: 13px; cursor: pointer; white-space: nowrap; max-width: 46vw; }
+  .llmbtn:hover { background: var(--surface-2); }
+  .llmbtn .ld { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .llmbtn[data-p="ready"] .ld { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
+  .llmbtn[data-p="switching"] .ld { background: var(--warn); animation: pulse .8s infinite; }
+  .llmbtn[data-p="error"] .ld, .llmbtn[data-p="none"] .ld { background: var(--err); }
+  .llmbtn b { font-weight: 600; color: var(--ink); }
+  .llmbtn .when { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .llmmenu { display: none; position: absolute; right: 0; top: 42px; z-index: 25; width: min(380px, 92vw); background: var(--surface);
+             border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 10px; }
+  .llmmenu.open { display: block; }
+  .llmmenu .hd { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 4px 6px 8px; }
+  .mcard { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 10px; border-radius: 12px; border: 1px solid var(--line); margin-bottom: 8px; }
+  .mcard.on { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 6%, var(--surface)); }
+  .mcard b { font-weight: 600; } .mcard .k { grid-column: 1; font-size: 12px; color: var(--muted); }
+  .mcard button { grid-row: 1 / span 2; grid-column: 2; height: 30px; padding: 0 12px; border-radius: 999px; border: 0; cursor: pointer; font-weight: 600; font-size: 12.5px;
+                  background: var(--grad); color: #fff; }
+  .mcard button:disabled { background: var(--surface-2); color: var(--muted); cursor: default; }
+  .llmmenu .note { font-size: 12px; color: var(--muted); padding: 2px 6px; }
+  /* video mode (MiniMax H3 active) */
+  .vopts { display: inline-flex; align-items: center; gap: 6px; }
+  .vopts .vl { font-size: 12px; color: var(--ink-3); }
+  body.video-mode .vopts .vl, .vopts #vUse { display: none; }
+  body.video-mode .vopts #vUse { display: inline-flex; }
+  body.m-duplex:not(.video-mode) .vopts { display: none; }
+  .vcard .vprompt { margin-top: 8px; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+  body.video-mode #mic, body.video-mode #mute, body.video-mode #cam, body.video-mode #models, body.video-mode canvas#wave { display: none; }
+  .vopts select { height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); padding: 0 10px; font-size: 13px; color: var(--ink-2); }
+  .vopts .chip { height: 32px; }
+  .vcard { margin: 14px 0 22px 44px; max-width: 640px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+  @media (max-width: 560px) { .vcard { margin-left: 0; } }
+  .vcard video { display: block; width: 100%; background: #000; aspect-ratio: 1; max-height: 60vh; }
+  .vcard .vb { padding: 10px 12px; font-size: 12.5px; }
+  .vcard .vt { display: flex; justify-content: space-between; gap: 10px; color: var(--ink-2); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .vcard .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+  .vcard .bar i { display: block; height: 100%; width: 0; background: var(--grad); transition: width .5s; }
+  .vcard .vs { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .vcard .vs b { color: var(--ink); font-weight: 600; }
+  .vcard.err .vt { color: var(--err); }
+  #lang { display: none; }
+  body.ptt-mode #lang { display: inline-flex; }
+  .mic.held { background: var(--ink); color: var(--bg); box-shadow: 0 0 0 4px var(--accent-soft); transform: scale(.96); }
+  @media (max-width: 560px) {
+    .wf .row { grid-template-columns: 84px minmax(0, 1fr) 110px; }
+    header { gap: 8px; padding: 10px 12px; }
+    .brand span, #statusText { display: none; }
+    select.pill { max-width: 46vw; font-size: 13px; }
+    .chip .lbl { display: none; }
+    .text { font-size: 16px; }
+    .empty h2 { font-size: 27px; }
+  }
+</style>
+</head>
+<body>
+<aside id="side">
+  <div class="side-top">
+    <button class="newchat" id="newChat">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      New chat</button>
+    <button class="iconbtn" id="sideClose" title="Hide sidebar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+  </div>
+  <div class="side-label">Recent</div>
+  <div id="sessions"></div>
+  <button class="monitor" id="monBtn" title="System monitor — click for details">
+    <div class="mcell"><div class="mh"><span>CPU</span><b id="mCpu">–</b></div><canvas id="gCpu"></canvas></div>
+    <div class="mcell"><div class="mh"><span>GPU</span><b id="mGpu">–</b></div><canvas id="gGpu"></canvas></div>
+    <div class="mcell"><div class="mh"><span>RAM</span><b id="mRam">–</b></div><canvas id="gRam"></canvas></div>
+  </button>
+  <button class="membtn" id="memBtn">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54"/></svg>
+    Memory <span class="n" id="memCount"></span></button>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="main">
+<header id="hdr">
+  <button class="iconbtn" id="sideToggle" title="Show sidebar">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6b23c"/><stop offset=".38" stop-color="#f07a22"/><stop offset=".72" stop-color="#e1251b"/><stop offset="1" stop-color="#c98478"/></linearGradient></defs>
+      <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#g1)"/>
+      <path d="M9 14.5v3M12.5 11v10M16 8.5v15M19.5 11v10M23 14.5v3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <span>Intelligent Wakeup Sim</span>
+  </div>
+  <select id="mode" class="pill" title="Pipeline">
+    <option value="cascade">Cascade · Voxtral → Qwen3.8 → Kokoro</option>
+    <option value="duplex">Duplex · MiniCPM-o + Qwen3.8 router</option>
+    <option value="text">Text replies · Voxtral → Qwen3.8</option>
+    <option value="ptt">Push-to-talk · on-demand ASR + TTS bundles</option>
+  </select>
+  <select id="lang" class="pill" title="Push-to-talk language (selects the ASR and TTS bundles)">
+    <option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option><option value="zh">中文</option>
+  </select>
+  <div class="spacer"></div>
+  <div class="llmsw">
+    <button class="llmbtn" id="llmBtn" data-p="unknown" title="Model on the GPU: switch between the Qwen3.8 LLM and MiniMax H3 video">
+      <i class="ld"></i><span id="llmName">Model…</span><span class="when" id="llmWhen"></span></button>
+    <div class="llmmenu" id="llmMenu"><div class="hd">Model on the GPU · one at a time</div><div id="llmCards"></div>
+      <div class="note" id="llmNote"></div></div>
+  </div>
+  <span class="status" id="status" data-s="idle"><i class="dot"></i><span id="statusText">Idle</span></span>
+  <a class="pill" id="replayLink" href="/replay/" target="_blank" rel="noopener" style="display:none;text-decoration:none" title="Replay of a recorded demo session (speech + LLM + memory timeline)">Replay</a>
+  <a class="pill" id="checksLink" href="/api/checks?html" target="_blank" rel="noopener" style="display:none;text-decoration:none" title="Boot checks of this container: integrity, dependencies, data, services">Checks</a>
+  <button class="pill" id="traceBtn" title="Show router decisions, injections and timings">Pipeline</button>
+</header>
+
+<div id="scroll">
+  <div id="thread">
+    <div class="empty" id="empty">
+      <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6b23c"/><stop offset=".38" stop-color="#f07a22"/><stop offset=".72" stop-color="#e1251b"/><stop offset="1" stop-color="#c98478"/></linearGradient></defs>
+      <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#g2)"/>
+      <path d="M9 14.5v3M12.5 11v10M16 8.5v15M19.5 11v10M23 14.5v3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <h2>Hi, I'm <span class="gradtext">Intelligent Wakeup Sim</span></h2>
+      <p>Tap the mic and just talk. I listen, think with local models and call tools in the background, all on this box.</p>
+      <div class="modes" id="modeCards">
+        <div class="mode-card" data-mode="cascade"><b>Cascade</b><span>Voxtral STT → Qwen3.8 → Kokoro voice. Fastest replies.</span></div>
+        <div class="mode-card" data-mode="duplex"><b>Full duplex</b><span>MiniCPM-o listens and talks at once; Qwen3.8 routes tools.</span></div>
+        <div class="mode-card" data-mode="text"><b>Text replies</b><span>Speak, read the answer. Voxtral → Qwen3.8.</span></div>
+        <div class="mode-card" data-mode="ptt"><b>Push-to-talk</b><span>Hold the mic. Speech models load on press and unload after the reply; every step is timed.</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="dock">
+  <div class="composer">
+    <div class="live" id="live"></div>
+    <textarea id="say" rows="1" placeholder="Type a message, or tap the mic to talk" aria-label="Message"></textarea>
+    <div class="controls">
+      <button class="chip" id="mute" aria-pressed="true" title="Send silence while the assistant is speaking (avoids echo). Turn off with headphones to allow interrupting.">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></svg>
+        <span class="lbl">Echo guard</span></button>
+      <button class="chip" id="cam" aria-pressed="false" title="Send one camera frame per second (duplex mode)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+        <span class="lbl">Camera</span></button>
+      <video id="video" autoplay muted playsinline></video>
+      <div class="vopts" id="vopts" title="Video settings: used when you ask the assistant for a video (it hands over to MiniMax H3) and in MiniMax H3 mode">
+        <span class="vl">Video</span>
+        <select id="vSec" title="Video length"><option value="5">5 s</option><option value="10">10 s</option><option value="14.375">14 s</option></select>
+        <select id="vSize" title="Resolution"><option value="512x512">512×512</option><option value="1344x768">1344×768</option></select>
+        <select id="vPreset" title="Quality: exact follows the released schedule (slow); fast and aggressive are gufo's approximations">
+          <option value="fast" selected>Fast (approx.)</option><option value="exact">Exact (slow)</option><option value="aggressive">Aggressive (approx.)</option></select>
+        <button class="chip" id="vUse" title="Put the last assistant reply into the prompt">Use last reply</button>
+      </div>
+      <div class="models" id="models" data-s="idle" title="Speech models for push-to-talk: loaded on the first press, kept until you type, switch language or release them">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+        <i class="mdot"></i><span class="mtxt" id="modelsTxt">No speech model loaded</span>
+        <button class="mrel" id="modelsRel" title="Unload the ASR and TTS models now and give their memory back">Release</button>
+      </div>
+      <canvas id="wave"></canvas>
+      <button class="send" id="send" title="Send (Enter)" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      <button class="mic" id="mic" title="Talk: start / stop">
+        <span class="ring" id="ring"></span>
+        <svg id="micIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="hint" id="hint">Intelligent Wakeup Sim · runs fully on this device · use headphones to interrupt</div>
+</div>
+
+</div>
+<div class="modal" id="memModal">
+  <div class="panel">
+    <header>
+      <div><h3>What Intelligent Wakeup Sim remembers</h3><div class="sub">Learned from your conversations, recalled when relevant. Stored only on this device.</div></div>
+      <div class="spacer"></div>
+      <button class="pill" id="memFlush" title="Save the latest conversation to memory now">Save now</button>
+      <button class="iconbtn" id="memClose" title="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div id="memList"></div>
+  </div>
+</div>
+<div class="modal" id="sysModal">
+  <div class="panel wide">
+    <header>
+      <div><h3>System monitor</h3><div class="sub" id="sysSub">Ryzen AI MAX+ 395 · Radeon 8060S · live, 1 sample/s</div></div>
+      <div class="spacer"></div>
+      <button class="iconbtn" id="sysClose" title="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div id="sysBody">
+      <div class="tiles">
+        <div class="tile"><div class="k">CPU</div><div class="v" id="tCpu">–</div><div class="s" id="tCpuS"></div></div>
+        <div class="tile"><div class="k">Power · SoC package</div><div class="v" id="tPow">–</div><div class="s" id="tPowS"></div></div>
+        <div class="tile"><div class="k">Memory · unified</div><div class="v" id="tRam">–</div><div class="s" id="tRamS"></div></div>
+        <div class="tile"><div class="k">GPU memory · GTT</div><div class="v" id="tGtt">–</div><div class="s" id="tGttS"></div></div>
+      </div>
+      <div class="charts">
+        <div class="chart"><h4>CPU <span class="lg"><i style="background:var(--gold)"></i>total %</span></h4><canvas id="cCpu"></canvas></div>
+        <div class="chart"><h4>Power <span class="lg"><i style="background:var(--red)"></i>SoC</span><span class="lg"><i style="background:var(--orange)"></i>GFX</span><span class="lg"><i style="background:var(--gold)"></i>CPU cores</span></h4><canvas id="cPow"></canvas></div>
+        <div class="chart"><h4>Memory bandwidth <span class="lg"><i style="background:var(--orange)"></i>read GB/s</span><span class="lg"><i style="background:var(--rose)"></i>write GB/s</span></h4><canvas id="cBw"></canvas></div>
+        <div class="chart"><h4>Temperature <span class="lg"><i style="background:var(--red)"></i>GFX °C</span><span class="lg"><i style="background:var(--gold)"></i>SoC °C</span></h4><canvas id="cTmp"></canvas></div>
+      </div>
+      <div class="block"><h4>CPU threads <span class="lg" id="coresS" style="font-weight:500;color:var(--muted);font-size:12px"></span></h4><div id="cores"></div></div>
+      <div class="block"><h4>GPU memory by process</h4><div class="stack" id="gttStack"></div><div class="legend" id="gttLegend"></div></div>
+      <div class="block"><h4>Processes</h4>
+        <table class="procs"><thead><tr><th>Process</th><th class="n">PID</th><th class="n">GPU mem</th><th class="n">RAM</th><th class="n">CPU</th></tr></thead><tbody id="procRows"></tbody></table></div>
+      <div class="foot">GPU load is shown as GFX power and memory bandwidth: on this APU the driver's busy counters
+        (<code>gpu_busy_percent</code>, gpu_metrics activity) read 100% even when every GPU process is paused.</div>
+    </div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+// ---------------------------------------------------------------- state
+let ws, ctx, micStream, camStream, worklet, camTimer, sources = [], playEnd = 0, ready = false;
+let bot = null;          // current assistant message {el, text, raw, meta}
+let partialEl = null;    // live user bubble
+let state = "idle", hearing = false, thinking = false;
+let micOn = false, silenceTimer = null, pendingTyped = [];
+let currentSession = null, recalled = [];
+let pttHeld = false, pttQueued = false, lastBot = null, pttLive = {};
+const EMPTY_HTML = document.getElementById("empty").outerHTML;
+const levels = new Array(64).fill(0);
+
+// ---------------------------------------------------------------- helpers
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function md(src) {        // tiny, safe markdown: paragraphs, lists, **bold**, *em*, `code`
+  const lines = esc(src).split("\n"); let html = "", list = null, para = [];
+  const inline = s => s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|\W)\*([^*\n]+)\*(?=\W|$)/g, "$1<i>$2</i>");
+  const flushP = () => { if (para.length) { html += `<p>${inline(para.join(" "))}</p>`; para = []; } };
+  const flushL = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const ln of lines) {
+    const ul = ln.match(/^\s*[-*•]\s+(.*)/), ol = ln.match(/^\s*\d+[.)]\s+(.*)/);
+    if (ul || ol) { flushP(); const t = ul ? "ul" : "ol"; if (list !== t) { flushL(); html += `<${t}>`; list = t; } html += `<li>${inline((ul || ol)[1])}</li>`; }
+    else if (!ln.trim()) { flushP(); flushL(); }
+    else { flushL(); para.push(ln.replace(/^#+\s*/, "")); }
+  }
+  flushP(); flushL(); return html;
+}
+const scroller = $("scroll");
+function nearBottom() { return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140; }
+function stick(fn) { const b = nearBottom(); fn(); if (b) scroller.scrollTop = scroller.scrollHeight; }
+scroller.addEventListener("scroll", () => $("hdr").classList.toggle("scrolled", scroller.scrollTop > 4));
+let wasNearBottom = true;   // keep the newest message in view across resizes / rotation
+scroller.addEventListener("scroll", () => { wasNearBottom = nearBottom(); });
+new ResizeObserver(() => { if (wasNearBottom) scroller.scrollTop = scroller.scrollHeight; }).observe(scroller);
+
+function add(el) { $("empty")?.remove(); stick(() => $("thread").appendChild(el)); return el; }
+function h(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; }
+
+function setStatus(s) {
+  state = s;
+  const labels = { idle: "Idle", connecting: "Connecting…", listening: "Listening", hearing: "Hearing you",
+                   thinking: "Thinking", speaking: "Speaking", error: "Error" };
+  $("status").dataset.s = s; $("statusText").textContent = labels[s] || s;
+}
+function refreshStatus() {
+  if (!ws || ws.readyState !== 1) return;
+  if (!ready) return setStatus("connecting");
+  const speaking = ctx && ctx.currentTime < playEnd;
+  bot?.el.classList.toggle("speaking", !!speaking);
+  setStatus(speaking ? "speaking" : hearing ? "hearing" : thinking ? "thinking" : "listening");
+}
+
+// ---------------------------------------------------------------- messages
+function userMsg(text, typed) {
+  partialEl?.remove(); partialEl = null;
+  add(h(`<div class="msg user"><div class="bubble"></div></div>`)).querySelector(".bubble").textContent = text;
+}
+function partial(text) {
+  $("live").classList.toggle("show", micOn);
+  $("live").textContent = text || "Listening…"; $("live").classList.toggle("has", !!text);
+}
+function botMsg() {
+  if (bot) return bot;
+  const el = add(h(`<div class="msg bot"><div class="avatar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></div>
+    <div class="body"><div class="tools"></div><div class="text"><span class="thinking"><i></i><i></i><i></i></span></div><div class="meta"></div></div></div>`));
+  bot = { el, raw: "", text: el.querySelector(".text"), tools: el.querySelector(".tools"), meta: el.querySelector(".meta") };
+  return bot;
+}
+function botDelta(t) {
+  const b = botMsg(); b.raw += t;
+  stick(() => { b.text.innerHTML = md(b.raw); b.text.classList.add("caret"); });
+}
+function botDone() { if (bot) { bot.text.classList.remove("caret"); if (!bot.raw) bot.text.innerHTML = ""; } }
+function toolCard(ev) {
+  const b = botMsg();
+  const arg = ev.args ? Object.values(ev.args).map(v => typeof v === "string" ? v : JSON.stringify(v)).join(", ") : "";
+  const d = h(`<details class="tool${ev.ok === false ? " err" : ""}"><summary>
+      <svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>
+      <span class="name"></span><span class="arg"></span><span class="ms"></span>
+      <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></summary><pre></pre></details>`);
+  d.querySelector(".name").textContent = ev.name.replace(/__/g, " · ");
+  d.querySelector(".arg").textContent = arg;
+  d.querySelector(".ms").textContent = ev.ms != null ? `${ev.ms} ms` : (ev.late ? "finished" : "");
+  d.querySelector("pre").textContent = (ev.args ? JSON.stringify(ev.args, null, 2) + "\n\n" : "") + ev.result;
+  stick(() => b.tools.appendChild(d));
+}
+function trace(text, t) {
+  const el = h(`<div class="trace"></div>`);
+  el.textContent = (t != null ? `${t.toFixed(1)}s  ` : "") + text;
+  add(el);
+}
+function notice(text) { add(h(`<div class="notice"></div>`)).textContent = text; }
+const sec = v => (v * 1000).toFixed(0) + " ms";
+
+// ---------------------------------------------------------------- events
+function onEvent(ev) {
+  switch (ev.type) {
+    case "handoff": onHandoff(ev); break;
+    case "ready": ready = true; sendVideoPrefs(); partial(""); flushTyped(); if (mode() === "ptt" && pttQueued && pttHeld) sendPttDown(); trace(`session ready · ${ev.mode || "duplex"}${ev.stt ? " · STT on " + ev.stt : ""}`, ev.t); break;
+    case "tools": trace("tools: " + ev.names.join(", ")); break;
+    case "session": currentSession = ev.id; markActive(); setUrl(ev.id, true); break;
+    case "memories": recalled = ev.items; trace("recalled: " + ev.items.join(" · "), ev.t); break;
+    case "status": $("live").textContent = ev.text; break;
+    case "user_speech_started": hearing = true; break;
+    case "user_partial": hearing = !!ev.text; partial(ev.text); break;
+    case "user_text":
+      hearing = false; partial(""); botDone(); bot = null; userMsg(ev.text, ev.typed); refreshSessionsSoon();
+      thinking = mode() !== "duplex"; if (thinking) botMsg();
+      if (ev.stt_ms != null) trace(`final transcript ${ev.stt_ms} ms after you stopped`, ev.t);
+      break;
+    case "assistant_delta": thinking = false; botDelta(ev.text); break;
+    case "assistant_text":
+      if (mode() !== "duplex") botDone();
+      else { clearTimeout(window._doneT); const b = bot; window._doneT = setTimeout(() => { if (bot === b) botDone(); }, 1500); }
+      break;
+    case "router_decision":
+      trace(ev.tool_calls.length ? `router → ${ev.tool_calls.map(c => `${c.name}(${c.arguments})`).join(", ")} · ${ev.ms} ms`
+                                 : `router → no tool · ${ev.ms} ms`, ev.t); break;
+    case "tool_result": toolCard(ev); break;
+    case "injected": trace(`injected into duplex model at step ${ev.step}`, ev.t); if (mode() === "duplex") { botDone(); bot = null; } break;
+    case "nudge": trace(`nudge: ${ev.reason}`, ev.t); break;
+    case "ptt_models": renderModels(ev); break;
+    case "ptt_state":
+      if (ev.state === "listening") {
+        pttLive = { asr: shortName(ev.asr), tts: shortName(ev.tts), reused: !!ev.reused };
+        partial(ev.reused ? `Listening · ${pttLive.asr} + ${pttLive.tts} already loaded` : pttLiveText());
+      }
+      else if (ev.state === "released") partial("Transcribing…");
+      else if (ev.state === "too_short" || ev.state === "no_speech") { partial(""); trace(ev.state === "too_short" ? "push-to-talk: too short, nothing sent" : "push-to-talk: no speech recognised", ev.t); }
+      break;
+    case "ptt_stage": pttLive[ev.stage] = ev.ms; if (pttHeld) partial(pttLiveText()); break;
+    case "ptt_timings": renderTimings(ev); break;
+    case "turn_latency": {
+      thinking = false; botDone(); lastBot = bot;
+      if (bot) bot.meta.innerHTML = (ev.stt_final > 0 ? `<span>transcript <b>${sec(ev.stt_final)}</b></span>` : "") +
+        `<span>first token <b>${sec(ev.first_token)}</b></span>` +
+        (ev.prefill != null ? `<span>prefill <b>${sec(ev.prefill)}</b>${ev.prompt_tokens ? ` · ${ev.prompt_tokens} tok` : ""}</span>` : "") +
+        (ev.decode != null ? `<span>decode <b>${sec(ev.decode)}</b>${ev.completion_tokens ? ` · ${ev.completion_tokens} tok` : ""}${ev.decode_tps ? ` @ ${ev.decode_tps.toFixed(1)} tok/s` : ""}</span>` : "") +
+        (ev.first_audio != null ? `<span>first audio <b>${sec(ev.first_audio)}</b></span>` : "") + `<span>done <b>${sec(ev.done)}</b></span>` +
+        (recalled.length ? `<span class="recalled" title="${esc(recalled.join("\n"))}">recalled <b>${recalled.length}</b> ${recalled.length === 1 ? "memory" : "memories"}</span>` : "");
+      recalled = [];
+      bot = null; break;
+    }
+    case "audio_flush": flushAudio(); trace("interrupted — stopped speaking", ev.t); break;
+    case "error": case "router_error": case "omni_closed":
+      notice(ev.error || ev.detail || JSON.stringify(ev)); setStatus("error"); break;
+  }
+  refreshStatus();
+}
+
+// ---------------------------------------------------------------- push-to-talk timings
+const BUNDLE_NAMES = { "asr-multi-parakeet-tdt-0.6b-v3-int8": "Parakeet v3", "asr-multi-qwen3-asr-0.6b-int8": "Qwen3-ASR 0.6B",
+  "tts-en-kokoro-82m-v1.0-int8": "Kokoro EN", "tts-de-kittentts2-nano": "KittenTTS 2 nano", "tts-fr-kittentts2-mini": "KittenTTS 2 mini",
+  "tts-zh-kokoro-82m-v1.1-zh-fp32": "Kokoro v1.1 ZH" };
+const shortName = n => n ? (BUNDLE_NAMES[n] || n) : "";
+const s2 = ms => (ms / 1000).toFixed(2) + " s";
+function pttLiveText() {
+  const p = pttLive, part = (k, name) => name ? (p[k] != null ? `${name} ready ${s2(p[k])}` : `loading ${name}…`) : "";
+  return "Listening · " + [part("asr_load", p.asr), part("tts_load", p.tts)].filter(Boolean).join(" · ");
+}
+function renderModels(ev) {
+  const box = $("models");
+  if (!ev.loaded) {
+    box.dataset.s = "idle";
+    if (ev.unloaded?.length) unloadTrace(ev);
+    const why = { "released by user": "Models released, memory returned", "typed message": "Models released (typed message)" };
+    $("modelsTxt").textContent = ev.reason?.startsWith("switching") ? "Switching language…" : (why[ev.reason] || "No speech model loaded");
+    return;
+  }
+  const ready = ev.models.every(m => m.ready);
+  const mb = ev.models.reduce((a, m) => a + (m.rss_mb || 0), 0);
+  box.dataset.s = ready ? "loaded" : "loading";
+  $("modelsTxt").innerHTML = `${esc(ev.models.map(m => shortName(m.bundle)).join(" + "))}` +
+    (ready ? ` · <b>${mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : Math.round(mb) + " MB"}</b>` : " · loading…");
+}
+// unload trace: same card style as the per-turn timing breakdown
+function unloadTrace(ev) {
+  const why = { "released by user": "Release button", "typed message": "typed message (no speech model needed)",
+                "start failed": "a model failed to start", "reload": "reload" };
+  const reason = ev.reason?.startsWith("switching") ? `language switch (${ev.reason.replace("switching to ", "→ ")})` : (why[ev.reason] || ev.reason || "");
+  const span = Math.max(1, ev.total_ms || 1), P = v => (100 * v / span).toFixed(2) + "%";
+  const mb = v => v == null ? "–" : v >= 1024 ? (v / 1024).toFixed(2) + " GB" : Math.round(v) + " MB";
+  const rows = ev.unloaded.map(u => `<div class="row"><span class="n">${u.role === "asr" ? "ASR unload" : "TTS unload"}</span>
+    <span class="tr"><i style="left:${P(u.start_ms)};width:${P(u.end_ms - u.start_ms)};background:${u.role === "asr" ? "var(--gold)" : "var(--orange)"}"></i></span>
+    <span class="v">${esc(shortName(u.bundle))} · ${s2(u.end_ms - u.start_ms)} · ${mb(u.rss_mb)}</span></div>`).join("");
+  const av = ev.mem_available_gib || [];
+  const sum = [`<span>models unloaded · <b>${esc(reason)}</b></span>`, `<span>freed <b>${mb(ev.freed_mb)}</b></span>`,
+    `<span>took <b>${s2(ev.total_ms || 0)}</b></span>`,
+    av[0] != null && av[1] != null ? `<span>free RAM ${av[0].toFixed(1)} → <b>${av[1].toFixed(1)} GiB</b></span>` : ""].join("");
+  const kept = ev.unloaded.map(u => u.loaded_s).filter(v => v != null);
+  add(h(`<div class="wf unload"><div class="sum">${sum}</div>${rows}<div class="foot2">Processes exited; their memory went back to the system${kept.length ? ` after ${Math.max(...kept).toFixed(0)} s loaded` : ""}. The next push-to-talk press loads them again.</div></div>`));
+}
+$("modelsRel").onclick = () => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "ptt_release" })); $("modelsTxt").textContent = "Releasing…"; };
+const STAGE = {
+  speaking: ["You speaking", "var(--muted)"], asr_load: ["ASR load", "var(--gold)"], tts_load: ["TTS load", "var(--orange)"],
+  asr_decode: ["ASR processing", "var(--gold)"], llm_wait: ["Wait for LLM", "var(--line)"],
+  llm_prefill: ["LLM prefill", "color-mix(in srgb, var(--red) 45%, var(--surface))"], llm_decode: ["LLM decode", "var(--red)"],
+  tools: ["Tools", "var(--rose)"], tts_first: ["TTS first sentence", "var(--orange)"], tts_synth: ["TTS generation", "color-mix(in srgb, var(--orange) 55%, var(--surface))"] };
+function renderTimings(ev) {
+  const st = ev.stages.filter(x => x.start != null && x.end != null && x.end >= x.start);
+  const span = Math.max(1, ...st.map(x => x.end));
+  const P = v => (100 * v / span).toFixed(2) + "%";
+  const rows = st.map(x => {
+    const [lab, col] = STAGE[x.name] || [x.name, "var(--muted)"];
+    let v = s2(x.end - x.start);
+    if (x.name === "llm_prefill" && x.tokens != null) v += x.cached ? ` · ${x.tokens} tok, ${x.cached} cached` : ` · ${x.tokens} tok${x.tps ? ` @ ${Math.round(x.tps)}/s` : ""}`;
+    if (x.name === "llm_decode" && x.tokens != null) v += ` · ${x.tokens} tok${x.tps ? ` @ ${x.tps.toFixed(1)}/s` : ""}${x.tool_calls ? ` · ${x.tool_calls} tool call${x.tool_calls > 1 ? "s" : ""}` : ""}`;
+    if (x.name === "tts_synth" && x.pieces) v += ` · ${x.pieces} sentence${x.pieces > 1 ? "s" : ""}`;
+    if ((x.name === "asr_load" || x.name === "tts_load") && x.detail) v = `${shortName(x.detail)} · ${x.reused ? "kept loaded" : v}`;
+    return `<div class="row"><span class="n">${esc(x.label || lab)}</span><span class="tr"><i style="left:${P(x.start)};width:${P(x.end - x.start)};background:${col}"></i></span><span class="v">${esc(v)}</span></div>`;
+  }).join("");
+  const asrReady = (ev.stages.find(x => x.name === "asr_load") || {}).end;
+  const sum = [asrReady != null ? `press → ASR ready <b>${ev.reused ? "0 s, kept loaded" : s2(asrReady)}</b>` : "",
+    `release → text <b>${s2(ev.release_to_text_ms)}</b>`,
+    ev.release_to_first_token_ms != null ? `release → first token <b>${s2(ev.release_to_first_token_ms)}</b>` : "",
+    ev.release_to_first_audio_ms != null ? `release → first audio <b>${s2(ev.release_to_first_audio_ms)}</b>` : ""].filter(Boolean).map(t => `<span>${t}</span>`).join("");
+  const peaks = [ev.asr_peak_mb ? `ASR ${Math.round(ev.asr_peak_mb)} MB` : "", ev.tts_peak_mb ? `TTS ${Math.round(ev.tts_peak_mb)} MB` : ""].filter(Boolean).join(", ");
+  const el = h(`<div class="wf"><div class="sum">${sum}</div>${rows}<div class="foot2">Timed from the button press. Peak RAM: ${peaks || "–"}. ${ev.reused ? "Models were reused from the previous spoken turn; they" : "Models"} stay loaded until you type, switch language or press Release.</div></div>`);
+  if (lastBot) stick(() => lastBot.el.querySelector(".body").appendChild(el)); else add(el);
+  lastBot = null; if (!pttHeld) partial("");
+}
+
+// ---------------------------------------------------------------- model switcher + MiniMax H3 video
+const LLM = { snap: null, card: null, sawSwitching: false };
+const fmtClock = ts => { const d = new Date(ts * 1000), t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + t; };
+const gib = v => v == null ? "–" : v.toFixed(1) + " GiB";
+let HANDOFF = false;      // the assistant handed a video job to MiniMax H3; Qwen comes back by itself
+function videoMode() { return !HANDOFF && LLM.snap?.active === "h3" && LLM.snap?.phase === "ready"; }
+function sendVideoPrefs() {
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "video_prefs", seconds: +$("vSec").value, size: $("vSize").value, preset: $("vPreset").value }));
+}
+["vSec", "vSize", "vPreset"].forEach(id => $(id).addEventListener("change", sendVideoPrefs));
+function onHandoff(ev) {
+  const what = `${ev.seconds} s · ${ev.size} · ${ev.preset}`;
+  if (ev.stage === "start") {
+    HANDOFF = true; botDone(); bot = null;
+    trace(`hand-off to MiniMax H3 · ${what} · prompt: ${ev.prompt}`, ev.t);
+    LLM.card = add(h(`<div class="wf unload"><div class="sum"><span>unloading Qwen3.8, loading MiniMax H3…</span></div></div>`));
+    $("live").textContent = "Handing over to MiniMax H3 — Qwen3.8 comes back when the video is done";
+  } else if (ev.stage === "rendering") {
+    const card = add(h(`<div class="vcard"><div class="vb"><div class="vt"><span>MiniMax H3 · starting…</span><span></span></div><div class="bar"><i></i></div><div class="vs"></div></div></div>`));
+    const pv = h(`<div class="vprompt"></div>`); pv.textContent = ev.prompt; card.querySelector(".vb").appendChild(pv);
+    pollVideo(ev.id, card);
+    $("live").textContent = "MiniMax H3 is rendering — you can watch the progress above";
+  } else if (ev.stage === "reloading") {
+    LLM.card = add(h(`<div class="wf unload"><div class="sum"><span>unloading MiniMax H3, reloading Qwen3.8…</span></div></div>`));
+    $("live").textContent = "Reloading Qwen3.8 with this conversation…";
+  } else if (ev.stage === "done") {
+    HANDOFF = false; $("live").textContent = "";
+    trace(`hand-off ${ev.ok ? "done" : "failed"} · Qwen→H3 ${ev.to_h3_s ?? "–"} s · render ${ev.render_s ?? "–"} s · H3→Qwen ${ev.to_qwen_s ?? "–"} s · total ${ev.total_s} s${ev.error ? " · " + ev.error : ""}`, ev.t);
+    if (LLM.snap) renderLlm(LLM.snap);
+  }
+}
+function renderLlm(sn) {
+  LLM.snap = sn;
+  const b = $("llmBtn"); b.dataset.p = sn.phase;
+  if (sn.phase === "switching") {
+    const st = sn.steps[sn.steps.length - 1];
+    $("llmName").innerHTML = st ? `<b>${st.kind === "unload" ? "Unloading" : "Loading"}</b> ${esc(st.label)}…` : "<b>Switching…</b>";
+    $("llmWhen").textContent = "";
+  } else if (sn.active) {
+    $("llmName").innerHTML = `<b>${esc(sn.label)}</b>`;
+    $("llmWhen").textContent = sn.since ? `· loaded ${fmtClock(sn.since)}${sn.last?.ok && sn.last.to === sn.active ? ` in ${sn.last.total_s} s` : ""}` : "";
+  } else {
+    $("llmName").innerHTML = `<b>${sn.phase === "error" ? "Switch failed" : "No model loaded"}</b>`; $("llmWhen").textContent = "";
+  }
+  $("llmCards").innerHTML = Object.entries(sn.models).map(([k, m]) => {
+    const on = sn.active === k && sn.phase === "ready";
+    const dis = on || sn.phase === "switching" || (k === "h3" && !sn.h3_available);
+    const sub = k === "qwen" ? "LLM · chat, voice, tools" : (sn.h3_available ? "Video + audio · text to video, 512² or 1344×768" : "Video · checkpoint not on this box yet");
+    return `<div class="mcard${on ? " on" : ""}"><b>${esc(m.label)}</b><span class="k">${sub}${on && sn.since ? ` · loaded since ${fmtClock(sn.since)}` : ""}</span>
+      <button data-k="${k}" ${dis ? "disabled" : ""}>${on ? "Loaded" : "Switch"}</button></div>`;
+  }).join("");
+  $("llmCards").querySelectorAll("button[data-k]").forEach(x => x.onclick = () => switchModel(x.dataset.k));
+  const l = sn.last;
+  $("llmNote").textContent = sn.phase === "error" ? `Last switch failed: ${sn.error}` :
+    l ? `Last switch ${fmtClock(l.at)}: ${l.steps.map(s => `${s.kind} ${s.label} ${s.seconds ?? "…"} s`).join(", ")} · GPU memory now ${gib(sn.gtt_used_gib)}` :
+        `GPU memory in use: ${gib(sn.gtt_used_gib)}`;
+  // trace card for a switch started from this page
+  if (LLM.card) {
+    if (sn.phase === "switching") { LLM.sawSwitching = true; renderSwitchCard(sn); }
+    else if (LLM.sawSwitching) { LLM.sawSwitching = false; renderSwitchCard(sn); }
+  }
+  const vm = videoMode();
+  document.body.classList.toggle("video-mode", vm);
+  $("say").placeholder = vm ? "Describe the video for MiniMax H3 (or press “Use last reply”)" :
+    mode() === "ptt" ? "Type a message, or hold the mic (or Space) to talk" : "Type a message, or tap the mic to talk";
+  $("hint").textContent = vm ? "Intelligent Wakeup Sim · MiniMax H3 is loaded instead of the LLM · prompts generate video with sound · switch back for chat"
+    : (mode() === "ptt" ? "Intelligent Wakeup Sim · hold the mic or Space to talk · speech models load on the first press and stay loaded until you type, switch language or press Release"
+                        : "Intelligent Wakeup Sim · runs fully on this device · use headphones to interrupt");
+}
+function renderSwitchCard(sn) {
+  const steps = sn.phase === "switching" ? sn.steps : (sn.last?.steps || sn.steps);
+  const t0 = steps.length ? steps[0].start : Date.now() / 1000, now = Date.now() / 1000;
+  const span = Math.max(1, ...steps.map(s => (s.end || now) - t0));
+  const P = v => (100 * v / span).toFixed(2) + "%";
+  const rows = steps.map(s => `<div class="row"><span class="n">${s.kind === "unload" ? "Unload" : "Load"} ${esc(s.label)}</span>
+    <span class="tr"><i style="left:${P(s.start - t0)};width:${P((s.end || now) - s.start)};background:${s.kind === "unload" ? "var(--rose)" : "var(--red)"}"></i></span>
+    <span class="v">${s.end ? s.seconds + " s" : "…"} · GPU ${gib(s.gtt_before)} → ${s.gtt_after != null ? gib(s.gtt_after) : "…"}</span></div>`).join("");
+  const done = sn.phase !== "switching";
+  const head = done ? (sn.phase === "error" ? `<span>switch <b>failed</b>: ${esc(sn.error)}</span>`
+                                            : `<span><b>${esc(sn.label)}</b> ready</span><span>switch took <b>${sn.last.total_s} s</b></span><span>loaded at <b>${fmtClock(sn.since)}</b></span>`)
+                    : `<span>switching model…</span>`;
+  LLM.card.innerHTML = `<div class="sum">${head}</div>${rows}<div class="foot2">${done && sn.active === "h3" ? "The LLM is unloaded: prompts now go to MiniMax H3. Weights stream in per job, so the first video also loads the model." : done && sn.active === "qwen" ? "Chat, voice and tools are back on Qwen3.8." : "One big model on the GPU at a time: the old one is unloaded before the new one loads."}</div>`;
+  if (done) LLM.card = null;
+}
+async function switchModel(k) {
+  $("llmMenu").classList.remove("open");
+  if (ws && ws.readyState <= 1) stop();           // a chat session would talk to an LLM that is going away
+  LLM.card = add(h(`<div class="wf unload"><div class="sum"><span>switching model…</span></div></div>`));
+  const r = await fetch("/api/llm/switch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target: k }) });
+  const j = await r.json();
+  if (!r.ok) { LLM.card.innerHTML = `<div class="sum"><span>switch <b>refused</b>: ${esc(j.error || r.status)}</span></div>`; LLM.card = null; return; }
+  renderLlm(j);
+}
+$("llmBtn").onclick = (e) => { e.stopPropagation(); $("llmMenu").classList.toggle("open"); };
+document.addEventListener("click", (e) => { if (!$("llmMenu").contains(e.target)) $("llmMenu").classList.remove("open"); });
+function startLlmStream() {
+  const es = new EventSource("/api/llm/stream");
+  es.onmessage = (m) => renderLlm(JSON.parse(m.data));
+}
+// video jobs
+function lastReply() { const t = [...document.querySelectorAll(".msg.bot .text")].pop(); return t ? t.innerText.trim() : ""; }
+$("vUse").onclick = () => { const t = lastReply(); if (t) { $("say").value = t; autosize(); $("send").disabled = false; $("say").focus(); } };
+async function sendVideo(prompt) {
+  userMsg(prompt);
+  const card = add(h(`<div class="vcard"><div class="vb"><div class="vt"><span>MiniMax H3 · submitting…</span><span></span></div><div class="bar"><i></i></div><div class="vs"></div></div></div>`));
+  const r = await fetch("/api/video", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, seconds: +$("vSec").value, size: $("vSize").value, preset: $("vPreset").value }) });
+  const j = await r.json();
+  if (!r.ok) { card.classList.add("err"); card.querySelector(".vt span").textContent = "Video request failed: " + (j.error || r.status); return; }
+  pollVideo(j.id, card);
+}
+async function pollVideo(id, card) {
+  let j;
+  try { j = await (await fetch("/api/video/" + id)).json(); } catch { setTimeout(() => pollVideo(id, card), 2000); return; }
+  const [a, b] = card.querySelectorAll(".vt span");
+  const stat = { queued: "queued", in_progress: "generating", completed: "done", failed: "failed", cancelled: "cancelled", expired: "expired" }[j.status] || j.status;
+  a.textContent = `MiniMax H3 · ${stat} · ${j.seconds} s · ${j.size} · ${j.preset}`; b.textContent = `${Math.round(j.progress || 0)} % · ${j.elapsed_s} s`;
+  card.querySelector(".bar i").style.width = Math.max(2, j.progress || 0) + "%";
+  const STG = { inventory: "checking weights", prompt: "encoding the prompt (Qwen3-VL text encoder)", denoiser: "denoising (33B DiT)", video_vae: "decoding video", audio_vae: "decoding audio" };
+  const sg = j.stage;
+  const left = s => s >= 90 ? `~${Math.round(s / 60)} min` : `~${s} s`;
+  const stage = sg ? `<span>${esc(STG[sg.name] || sg.name)} <b>${sg.done}/${sg.total}</b>${sg.step_s ? ` · ${sg.step_s} s/step · ${left(sg.left_s)} left in this stage` : ""}</span>` : "";
+  card.querySelector(".vs").innerHTML = stage + `<span>GPU memory peak <b>${gib(j.gtt_peak)}</b> (start ${gib(j.gtt_start)})</span>`;
+  if (j.status === "completed" && j.content_url) {
+    const v = h(`<video controls playsinline preload="metadata"></video>`); v.src = j.content_url;
+    card.insertBefore(v, card.firstChild);
+    card.querySelector(".vs").innerHTML = `<span>generated in <b>${j.elapsed_s} s</b> (${(j.elapsed_s / j.seconds).toFixed(1)} s per second of video)</span><span>${j.seconds} s · ${j.size} · ${j.preset} · 24 fps · stereo audio</span><span>GPU memory peak <b>${gib(j.gtt_peak)}</b></span>`;
+    stick(() => {}); return;
+  }
+  if (["failed", "cancelled", "expired"].includes(j.status)) { card.classList.add("err"); a.textContent = `MiniMax H3 · ${stat}: ${j.error || ""}`; return; }
+  setTimeout(() => pollVideo(id, card), 1500);
+}
+
+// ---------------------------------------------------------------- audio out
+function playPcm(buf) {
+  if (!ctx) return;
+  const i16 = new Int16Array(buf), f = new Float32Array(i16.length);
+  for (let i = 0; i < i16.length; i++) f[i] = i16[i] / 32768;
+  const b = ctx.createBuffer(1, f.length, 24000);
+  b.copyToChannel(f, 0);
+  const src = ctx.createBufferSource();
+  src.buffer = b; src.connect(ctx.destination);
+  const at = Math.max(ctx.currentTime + 0.05, playEnd);
+  src.start(at); playEnd = at + b.duration;
+  sources.push(src); src.onended = () => { sources = sources.filter(s => s !== src); };
+  if (mode() === "duplex") { thinking = false; botMsg(); }
+}
+function flushAudio() { sources.forEach(s => { try { s.stop(); } catch {} }); sources = []; playEnd = 0; }
+
+// ---------------------------------------------------------------- audio in
+const WORKLET = `
+class Mic extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.out = []; }
+  process(inputs) {
+    const x = inputs[0][0]; if (!x) return true;
+    let peak = 0;
+    for (; this.pos < x.length; this.pos += this.ratio) {
+      const i = Math.floor(this.pos), fr = this.pos - i;
+      const v = x[i] * (1 - fr) + (i + 1 < x.length ? x[i + 1] : x[i]) * fr;
+      this.out.push(v); peak = Math.max(peak, Math.abs(v));
+    }
+    this.pos -= x.length;
+    if (this.out.length >= 1600) {
+      const i16 = new Int16Array(this.out.length);
+      for (let i = 0; i < i16.length; i++) i16[i] = Math.max(-1, Math.min(1, this.out[i])) * 32767;
+      this.port.postMessage({ pcm: i16.buffer, peak }, [i16.buffer]); this.out = [];
+    }
+    return true;
+  }
+}
+registerProcessor("mic", Mic);`;
+
+const mode = () => $("mode").value;
+const pressed = id => $(id).getAttribute("aria-pressed") === "true";
+
+async function start({ mic = true } = {}) {
+  micOn = mic;
+  $("mic").disabled = true; setStatus("connecting"); partial("Connecting…");
+  ctx = new AudioContext();            // also plays the spoken replies in typed-only sessions
+  if (mic) {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: {
+      channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+    worklet = new AudioWorkletNode(ctx, "mic");
+    ctx.createMediaStreamSource(micStream).connect(worklet);
+  } else if (mode() === "duplex") {
+    // The duplex model runs on a 1 s audio clock: without a mic, stream silence.
+    const zeros = new ArrayBuffer(3200);
+    silenceTimer = setInterval(() => { if (ws?.readyState === 1 && ready) ws.send(zeros); }, 100);
+  }
+
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?mode=" + mode() +
+                     (currentSession ? "&session=" + currentSession : ""));
+  ws.binaryType = "arraybuffer";
+  const sock = ws;           // a late close of a previous socket must not stop the new session
+  ws.onmessage = (m) => { if (sock === ws) typeof m.data === "string" ? onEvent(JSON.parse(m.data)) : playPcm(m.data); };
+  ws.onclose = () => { if (sock !== ws) return; if (state !== "error") setStatus("idle"); stop(); };
+  ws.onopen = () => {
+    $("mic").disabled = false; $("mode").disabled = true;
+    if (micOn && mode() !== "ptt") {
+      $("mic").classList.add("on");
+      $("micIcon").innerHTML = '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>';
+    }
+    const tr = micStream?.getAudioTracks()[0];
+    ws.send(JSON.stringify({ type: "client_info", ua: navigator.userAgent, ctxRate: ctx.sampleRate,
+      ctxState: ctx.state, mic: micOn, track: tr?.label, settings: tr?.getSettings() }));
+  };
+  if (worklet) worklet.port.onmessage = ({ data }) => {
+    levels.push(Math.min(1, data.peak * 1.6)); levels.shift();
+    $("ring").style.transform = `scale(${1 + Math.min(.35, data.peak)})`;
+    // Wait for the session: audio sent earlier would queue up and arrive in a burst.
+    if (!ws || ws.readyState !== 1 || !ready) return;
+    if (mode() === "ptt") { if (pttHeld && !pttQueued) ws.send(data.pcm); return; }   // audio only while held
+    const speaking = ctx.currentTime < playEnd;
+    // The pipelines need a continuous stream: send silence (not nothing) while muted.
+    ws.send(pressed("mute") && speaking ? new ArrayBuffer(data.pcm.byteLength) : data.pcm);
+  };
+  if (pressed("cam") && mode() === "duplex") startCam();
+}
+
+async function startCam() {
+  camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+  $("video").srcObject = camStream; $("video").classList.add("on");
+  const c = document.createElement("canvas"); c.width = 448; c.height = 336;
+  camTimer = setInterval(() => {
+    if (!ws || ws.readyState !== 1) return;
+    c.getContext("2d").drawImage($("video"), 0, 0, c.width, c.height);
+    ws.send(JSON.stringify({ type: "frame", jpeg: c.toDataURL("image/jpeg", 0.7).split(",")[1] }));
+  }, 1000);
+}
+function stopCam() { clearInterval(camTimer); camStream?.getTracks().forEach(t => t.stop()); camStream = null; $("video").classList.remove("on"); }
+
+// ---------------------------------------------------------------- sessions
+function ago(ts) {
+  const d = (Date.now() / 1000 - ts);
+  if (d < 60) return "just now"; if (d < 3600) return Math.floor(d / 60) + " min ago";
+  if (d < 86400) return Math.floor(d / 3600) + " h ago";
+  return new Date(ts * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+const MODE_NAME = { cascade: "Cascade", duplex: "Duplex", text: "Text", ptt: "Push-to-talk" };
+async function loadSessions() {
+  let list = [];
+  try { list = await (await fetch("/api/sessions")).json(); } catch {}
+  const box = $("sessions"); box.innerHTML = "";
+  if (!list.length) box.innerHTML = '<div class="side-empty">Your conversations will appear here.</div>';
+  for (const it of list) {
+    const el = h(`<div class="sess" data-id="${it.id}"><span class="t"></span><span class="d"></span>
+      <button class="iconbtn del" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>`);
+    el.querySelector(".t").textContent = it.title || "Untitled";
+    el.querySelector(".d").textContent = `${ago(it.updated)} · ${MODE_NAME[it.mode] || it.mode}`;
+    el.onclick = () => openSession(it.id);
+    el.querySelector(".del").onclick = async (e) => {
+      e.stopPropagation();
+      await fetch("/api/sessions/" + it.id, { method: "DELETE" });
+      if (currentSession === it.id) newChat();
+      loadSessions();
+    };
+    box.appendChild(el);
+  }
+  markActive();
+}
+let _rs; function refreshSessionsSoon() { clearTimeout(_rs); _rs = setTimeout(loadSessions, 800); }
+const SID_RE = /^\/([0-9a-f]{12})\/?$/;
+function setUrl(id, replace = false) {
+  const path = id ? "/" + id : "/";
+  if (location.pathname !== path) history[replace ? "replaceState" : "pushState"]({ id }, "", path);
+}
+function markActive() { document.querySelectorAll(".sess").forEach(e => e.classList.toggle("active", e.dataset.id === currentSession)); }
+function clearThread() { $("thread").innerHTML = ""; bot = null; }
+function newChat() {
+  if (ws && ws.readyState <= 1) stop();
+  currentSession = null; clearThread(); $("thread").innerHTML = EMPTY_HTML; bindModeCards(); setMode(mode()); markActive();
+  setUrl(null);
+  document.body.classList.remove("side-open");
+}
+async function openSession(id, { push = true } = {}) {
+  if (ws && ws.readyState <= 1) stop();
+  const res = await fetch("/api/sessions/" + id);
+  if (!res.ok) { newChat(); setUrl(null, true); notice(`Session ${id} was not found.`); return; }
+  const data = await res.json();
+  if (push) setUrl(id);
+  currentSession = id; clearThread(); setMode(data.mode in MODE_NAME ? data.mode : mode());
+  for (const m of data.messages) {
+    if (m.role === "user") { botDone(); bot = null; userMsg(m.content); }
+    else if (m.role === "tool") toolCard({ ...m.meta, result: m.meta.result ?? m.content });
+    else if (m.role === "assistant") {
+      const b = botMsg(); b.raw = m.content; b.text.innerHTML = md(m.content);
+      const l = m.meta.latency;
+      if (l) b.meta.innerHTML = (l.stt_final > 0 ? `<span>transcript <b>${sec(l.stt_final)}</b></span>` : "") +
+        `<span>first token <b>${sec(l.first_token)}</b></span>` + (l.first_audio != null ? `<span>first audio <b>${sec(l.first_audio)}</b></span>` : "");
+      bot = null;
+    }
+  }
+  botDone(); bot = null;
+  add(h(`<div class="trace" style="display:block;text-align:center;margin:18px 0">— resumed · talk or type to continue —</div>`));
+  markActive(); document.body.classList.remove("side-open");
+}
+
+// ---------------------------------------------------------------- memory panel
+async function loadMemories() {
+  let list = [];
+  try { list = await (await fetch("/api/memories")).json(); } catch {}
+  $("memCount").textContent = list.length || "";
+  const box = $("memList"); box.innerHTML = "";
+  if (!list.length) box.innerHTML = '<div class="side-empty" style="padding:18px">Nothing yet. Tell Intelligent Wakeup Sim about yourself — your name, where you live, what you like — and it will remember.</div>';
+  for (const m of list) {
+    const el = h(`<div class="mem"><span class="dot2"></span><span class="txt"></span>
+      <button class="iconbtn" title="Forget this"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`);
+    el.querySelector(".txt").textContent = m.memory;
+    const when = m.updated_at || m.created_at;
+    if (when) { const w = h(`<span class="when"></span>`); w.textContent = new Date(when).toLocaleString(); el.querySelector(".txt").appendChild(w); }
+    el.querySelector("button").onclick = async () => { await fetch("/api/memories/" + m.id, { method: "DELETE" }); loadMemories(); };
+    box.appendChild(el);
+  }
+}
+$("memBtn").onclick = () => { $("memModal").classList.add("open"); loadMemories(); };
+$("memClose").onclick = () => $("memModal").classList.remove("open");
+$("memModal").onclick = (e) => { if (e.target === $("memModal")) $("memModal").classList.remove("open"); };
+$("memFlush").onclick = async () => {
+  $("memFlush").textContent = "Saving…"; $("memFlush").disabled = true;
+  try { await fetch("/api/memories/flush", { method: "POST" }); } catch {}
+  $("memFlush").textContent = "Save now"; $("memFlush").disabled = false; loadMemories();
+};
+// ---------------------------------------------------------------- resource monitor
+const SYS = { hist: [], gpuMax: 40, open: false };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const PROC_COLORS = ["--red", "--orange", "--gold", "--rose", "--muted"];
+function fitCanvas(c) {
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
+function barGraph(c, vals, max, color) {      // xfce-style: one bar per sample, newest right
+  const [g, w, h] = fitCanvas(c); if (!w) return;
+  const n = Math.min(vals.length, Math.floor(w / 2)); const xs = vals.slice(-n);
+  g.fillStyle = css(color);
+  xs.forEach((v, i) => { const bh = Math.max(1, Math.min(1, v / max) * (h - 2)); g.globalAlpha = .45 + .55 * (i / n); g.fillRect(w - (n - i) * 2, h - bh, 1.5, bh); });
+  g.globalAlpha = 1;
+}
+function lineChart(c, series, { min = 0, max, unit = "" } = {}) {
+  const [g, w, h] = fitCanvas(c); if (!w) return;
+  const n = 120, padL = 30, padB = 4, padT = 6, W = w - padL - 2, H = h - padT - padB;
+  const top = max ?? Math.max(1, ...series.flatMap(s => s.values)) * 1.15;
+  g.strokeStyle = css("--line"); g.fillStyle = css("--muted"); g.font = "10px " + css("--sans"); g.lineWidth = 1;
+  for (let k = 0; k <= 2; k++) {
+    const y = padT + H - (k / 2) * H, v = min + (top - min) * k / 2;
+    g.beginPath(); g.moveTo(padL, y + .5); g.lineTo(w - 2, y + .5); g.stroke();
+    g.fillText((v === 0 || v >= 10 ? v.toFixed(0) : v.toFixed(1)) + unit, 0, y + 3);
+  }
+  for (const s of series) {
+    const vals = s.values.slice(-n); if (!vals.length) continue;
+    const x = i => padL + W - (vals.length - 1 - i) * (W / (n - 1)), y = v => padT + H - (Math.min(top, Math.max(min, v)) - min) / (top - min) * H;
+    g.strokeStyle = css(s.color); g.lineWidth = 1.8; g.lineJoin = "round"; g.beginPath();
+    vals.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))); g.stroke();
+    if (s.fill) { g.lineTo(x(vals.length - 1), padT + H); g.lineTo(x(0), padT + H); g.closePath(); g.globalAlpha = .12; g.fillStyle = css(s.color); g.fill(); g.globalAlpha = 1; }
+  }
+}
+const gb = v => v >= 100 ? v.toFixed(0) : v.toFixed(1);
+function renderWidget() {
+  const H = SYS.hist, s = H[H.length - 1]; if (!s) return;
+  SYS.gpuMax = Math.max(40, ...H.map(x => x.gfx_w || 0));
+  $("mCpu").textContent = Math.round(s.cpu) + "%";
+  $("mGpu").textContent = s.gfx_w != null ? Math.round(s.gfx_w) + "W" : "–";
+  $("mRam").textContent = Math.round(100 * s.ram_used / s.ram_total) + "%";
+  barGraph($("gCpu"), H.map(x => x.cpu), 100, "--gold");
+  barGraph($("gGpu"), H.map(x => x.gfx_w || 0), SYS.gpuMax, "--orange");
+  barGraph($("gRam"), H.map(x => 100 * x.ram_used / x.ram_total), 100, "--rose");
+  $("monBtn").title = `CPU ${s.cpu}% · GFX ${gb(s.gfx_w ?? 0)} W (SoC ${gb(s.socket_w ?? 0)} W) · RAM ${gb(s.ram_used)}/${gb(s.ram_total)} GiB · GPU mem ${gb(s.gtt_used)}/${gb(s.gtt_total)} GiB — click for details`;
+}
+function renderSystem() {
+  const H = SYS.hist, s = H[H.length - 1]; if (!s || !SYS.open) return;
+  $("tCpu").innerHTML = `${s.cpu.toFixed(0)}<small>%</small>`;
+  $("tCpuS").textContent = `load ${s.load.map(x => x.toFixed(2)).join(" · ")} · ${s.cores.length} threads`;
+  $("tPow").innerHTML = `${gb(s.socket_w ?? 0)}<small>W</small>`;
+  $("tPowS").textContent = `GFX ${gb(s.gfx_w ?? 0)} W · CPU ${gb(s.cpu_w ?? 0)} W · ${s.gfxclk_mhz ?? "–"} MHz`;
+  $("tRam").innerHTML = `${gb(s.ram_used)}<small>/ ${gb(s.ram_total)} GiB</small>`;
+  $("tRamS").textContent = `swap ${gb(s.swap_used)} / ${gb(s.swap_total)} GiB`;
+  $("tGtt").innerHTML = `${gb(s.gtt_used)}<small>/ ${gb(s.gtt_total)} GiB</small>`;
+  $("tGttS").textContent = `${(100 * s.gtt_used / s.gtt_total).toFixed(0)}% · VRAM carve-out ${gb(s.vram_used)}/${gb(s.vram_total)} GiB`;
+  lineChart($("cCpu"), [{ values: H.map(x => x.cpu), color: "--gold", fill: true }], { max: 100, unit: "%" });
+  lineChart($("cPow"), [{ values: H.map(x => x.socket_w ?? 0), color: "--red", fill: true }, { values: H.map(x => x.gfx_w ?? 0), color: "--orange" },
+                        { values: H.map(x => x.cpu_w ?? 0), color: "--gold" }], { unit: "W" });
+  lineChart($("cBw"), [{ values: H.map(x => x.dram_read_gbs ?? 0), color: "--orange", fill: true }, { values: H.map(x => x.dram_write_gbs ?? 0), color: "--rose" }], { unit: "" });
+  lineChart($("cTmp"), [{ values: H.map(x => x.t_gfx ?? 0), color: "--red" }, { values: H.map(x => x.t_soc ?? 0), color: "--gold" }], { min: 20, max: 100, unit: "°" });
+  const cores = $("cores");
+  if (cores.children.length !== s.cores.length) cores.innerHTML = s.cores.map(() => "<div><i></i></div>").join("");
+  s.cores.forEach((v, i) => { const el = cores.children[i]; el.firstChild.style.height = Math.max(2, v) + "%"; el.title = `thread ${i}: ${v.toFixed(0)}%`; });
+  const busy = s.cores.filter(v => v > 50).length; $("coresS").textContent = `${busy} above 50%`;
+  const gpuProcs = s.procs.filter(p => p.gpu_mem > 0.05);
+  const other = Math.max(0, s.gtt_used - gpuProcs.reduce((a, p) => a + p.gpu_mem, 0));
+  const segs = [...gpuProcs.map((p, i) => ({ name: p.name, v: p.gpu_mem, c: PROC_COLORS[i % 4] })),
+                ...(other >= 0.1 ? [{ name: "other", v: other, c: "--muted" }] : [])];
+  $("gttStack").innerHTML = segs.map(x => `<i style="width:${100 * x.v / s.gtt_total}%;background:var(${x.c})" title="${esc(x.name)}: ${gb(x.v)} GiB"></i>`).join("");
+  $("gttLegend").innerHTML = segs.map(x => `<span><i style="background:var(${x.c})"></i>${esc(x.name)} <b>${gb(x.v)} GiB</b></span>`).join("") +
+    `<span style="color:var(--muted)">free ${gb(s.gtt_total - s.gtt_used)} GiB</span>`;
+  $("procRows").innerHTML = s.procs.map(p => `<tr><td>${esc(p.name)}</td><td class="n">${p.pid}</td><td class="n">${p.gpu_mem > 0.05 ? gb(p.gpu_mem) + " GiB" : "–"}</td>
+    <td class="n">${gb(p.rss)} GiB</td><td class="n">${p.cpu.toFixed(1)}%</td></tr>`).join("");
+}
+async function startMonitor() {
+  try { SYS.hist = await (await fetch("/api/system")).json(); renderWidget(); } catch {}
+  const es = new EventSource("/api/system/stream");
+  es.onmessage = (m) => { SYS.hist.push(JSON.parse(m.data)); if (SYS.hist.length > 120) SYS.hist.shift(); renderWidget(); renderSystem(); };
+}
+$("monBtn").onclick = () => { SYS.open = true; $("sysModal").classList.add("open"); renderSystem(); };
+const closeSys = () => { SYS.open = false; $("sysModal").classList.remove("open"); };
+$("sysClose").onclick = closeSys;
+$("sysModal").onclick = (e) => { if (e.target === $("sysModal")) closeSys(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closeSys(); $("memModal").classList.remove("open"); } });
+addEventListener("resize", () => { renderWidget(); renderSystem(); });
+startMonitor();
+startLlmStream();
+
+$("newChat").onclick = newChat;
+$("sideClose").onclick = () => { document.body.classList.add("side-closed"); store.set("side", "0"); };
+$("sideToggle").onclick = () => {
+  if (matchMedia("(max-width: 860px)").matches) document.body.classList.toggle("side-open");
+  else { document.body.classList.remove("side-closed"); store.set("side", "1"); }
+};
+$("scrim").onclick = () => document.body.classList.remove("side-open");
+if (store.get("side") === "0") document.body.classList.add("side-closed");
+
+function stop() {
+  stopCam(); clearInterval(silenceTimer); silenceTimer = null; worklet = null; micStream = null;
+  micStream?.getTracks().forEach(t => t.stop());
+  if (ws && ws.readyState <= 1) ws.close();
+  ctx?.close(); ctx = null; playEnd = 0; sources = []; ready = false; hearing = thinking = false;
+  botDone(); bot = null;
+  $("mic").disabled = false; $("mic").classList.remove("on"); $("mode").disabled = false;
+  $("micIcon").innerHTML = '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/>';
+  $("ring").style.transform = ""; levels.fill(0);
+  micOn = false; partial(""); pendingTyped = []; pttHeld = pttQueued = false; $("mic").classList.remove("held");
+  $("models").dataset.s = "idle"; $("modelsTxt").textContent = "No speech model loaded";
+  refreshSessionsSoon(); setTimeout(loadMemories, 400);
+  if (state !== "error") setStatus("idle");
+}
+
+// ---------------------------------------------------------------- typed input
+function flushTyped() {
+  while (pendingTyped.length && ws?.readyState === 1 && ready)
+    ws.send(JSON.stringify({ type: "user_text", text: pendingTyped.shift() }));
+}
+function sendTyped() {
+  const text = $("say").value.trim();
+  if (!text) return;
+  $("say").value = ""; autosize(); $("send").disabled = true;
+  if (videoMode()) { sendVideo(text).catch(e => notice(String(e))); return; }
+  if (LLM.snap && LLM.snap.active !== "qwen") { notice("The LLM is not loaded: switch back to Qwen3.8 in the model menu (top right)."); return; }
+  pendingTyped.push(text);
+  if (ws && ws.readyState <= 1) flushTyped();
+  else start({ mic: false }).catch(e => { notice(String(e)); setStatus("error"); stop(); });
+}
+function autosize() { const t = $("say"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 168) + "px"; }
+$("say").addEventListener("input", () => { autosize(); $("send").disabled = !$("say").value.trim(); });
+$("say").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTyped(); }
+});
+$("send").onclick = sendTyped;
+
+// ---------------------------------------------------------------- waveform
+const wave = $("wave"), wctx = wave.getContext("2d");
+function draw() {
+  const dpr = devicePixelRatio || 1, w = wave.clientWidth, hh = wave.clientHeight;
+  if (wave.width !== w * dpr) { wave.width = w * dpr; wave.height = hh * dpr; }
+  wctx.setTransform(dpr, 0, 0, dpr, 0, 0); wctx.clearRect(0, 0, w, hh);
+  const speaking = ctx && ctx.currentTime < playEnd;
+  const cs = getComputedStyle(document.documentElement);
+  let color = cs.getPropertyValue("--muted").trim();
+  if (speaking || (ws && ws.readyState === 1)) {
+    color = wctx.createLinearGradient(0, 0, w, 0);
+    ["--gold", "--orange", "--red", "--rose"].forEach((v, i) => color.addColorStop(i / 3, cs.getPropertyValue(v).trim()));
+  }
+  const n = Math.max(8, Math.min(levels.length, Math.floor(w / 6))), bw = 3;
+  for (let i = 0; i < n; i++) {
+    let v = levels[levels.length - n + i];
+    if (speaking) v = Math.max(v, .25 + .35 * Math.abs(Math.sin(performance.now() / 160 + i * .6)));
+    const bh = Math.max(3, v * (hh - 6));
+    wctx.fillStyle = color; wctx.globalAlpha = .35 + .65 * (i / n);
+    wctx.beginPath(); wctx.roundRect(i * 6 + 1, (hh - bh) / 2, bw, bh, 2); wctx.fill();
+  }
+  wctx.globalAlpha = 1;
+  if (ws && ws.readyState === 1) refreshStatus();
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// ---------------------------------------------------------------- controls
+function toggle(id, on) { $(id).setAttribute("aria-pressed", String(on)); store.set(id, on ? "1" : "0"); }
+for (const id of ["mute", "cam"]) {
+  const saved = store.get(id); if (saved != null) toggle(id, saved === "1");
+  $(id).onclick = () => {
+    toggle(id, !pressed(id));
+    if (id === "cam" && ws?.readyState === 1 && mode() === "duplex") pressed("cam") ? startCam() : stopCam();
+  };
+}
+function setMode(m) {
+  $("mode").value = m; store.set("mode", m);
+  document.querySelectorAll(".mode-card").forEach(c => c.classList.toggle("sel", c.dataset.mode === m));
+  $("cam").disabled = m !== "duplex";
+  document.body.classList.toggle("ptt-mode", m === "ptt");
+  document.body.classList.toggle("m-duplex", m === "duplex");
+  $("say").placeholder = m === "ptt" ? "Type a message, or hold the mic (or Space) to talk" : "Type a message, or tap the mic to talk";
+  $("hint").textContent = m === "ptt" ? "Intelligent Wakeup Sim · hold the mic or Space to talk · speech models load on the first press and stay loaded until you type, switch language or press Release"
+                                      : "Intelligent Wakeup Sim · runs fully on this device · use headphones to interrupt";
+}
+$("lang").value = store.get("lang") || "en";
+$("lang").onchange = () => store.set("lang", $("lang").value);
+setMode(store.get("mode") || "cascade");
+// deployment profile (e.g. the container: push-to-talk only, Replay and boot checks available)
+fetch("/api/ui").then(r => r.json()).then(u => {
+  if (u.modes?.length) {
+    [...$("mode").options].forEach(o => { if (!u.modes.includes(o.value)) o.remove(); });
+    document.querySelectorAll(".mode-card").forEach(c => { if (!u.modes.includes(c.dataset.mode)) c.remove(); });
+    if (!u.modes.includes($("mode").value)) setMode(u.modes[0]);
+  }
+  if (u.replay) $("replayLink").style.display = "";
+  if (u.checks) $("checksLink").style.display = "";
+}).catch(() => {});
+$("mode").onchange = () => setMode($("mode").value);
+function bindModeCards() { document.querySelectorAll(".mode-card").forEach(c => c.onclick = () => setMode(c.dataset.mode)); }
+bindModeCards(); loadSessions(); loadMemories();
+{ const m = location.pathname.match(SID_RE); if (m) openSession(m[1], { push: false }); }
+addEventListener("popstate", () => {
+  const m = location.pathname.match(SID_RE);
+  if (m) { if (m[1] !== currentSession) openSession(m[1], { push: false }); }
+  else if (currentSession) { newChat(); }
+});
+$("traceBtn").onclick = () => { document.body.classList.toggle("show-trace"); store.set("trace", document.body.classList.contains("show-trace") ? "1" : "0"); };
+if (store.get("trace") === "1") document.body.classList.add("show-trace");
+// push-to-talk: hold the mic button (or Space)
+function sendPttDown() {
+  ws.send(JSON.stringify({ type: "ptt_down", lang: $("lang").value })); pttQueued = false;
+  hearing = true; pttLive = {}; partial("Listening · starting speech models…");
+}
+function pttDown() {
+  if (mode() !== "ptt" || pttHeld) return;
+  pttHeld = true; $("mic").classList.add("held"); flushAudio();
+  if (!ws || ws.readyState > 1 || !micOn) {       // first press (or a typed-only session): connect with the mic
+    if (ws && ws.readyState <= 1) stop();
+    pttHeld = true; $("mic").classList.add("held"); pttQueued = true;
+    start({ mic: true }).catch(e => { notice(String(e)); setStatus("error"); stop(); });
+    return;
+  }
+  if (ready) sendPttDown(); else pttQueued = true;
+}
+function pttUp() {
+  if (!pttHeld) return;
+  pttHeld = false; hearing = false; $("mic").classList.remove("held");
+  if (pttQueued) { pttQueued = false; partial("Hold the button a little longer: the session was still connecting."); return; }
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "ptt_up" }));
+}
+$("mic").addEventListener("pointerdown", e => { if (mode() !== "ptt") return; e.preventDefault(); $("mic").setPointerCapture?.(e.pointerId); pttDown(); });
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { if (mode() === "ptt" && pttHeld) pttUp(); });
+$("mic").onclick = () => {
+  if (mode() === "ptt") return;
+  const go = () => start({ mic: true }).catch(e => { notice(String(e)); setStatus("error"); stop(); });
+  if (ws && ws.readyState <= 1) {
+    const wasTyped = !micOn; stop();
+    if (wasTyped) setTimeout(go, 300);          // typed-only session -> switch to voice
+  } else go();
+};
+document.addEventListener("keydown", e => {
+  if (e.code !== "Space" || e.target !== document.body) return;
+  e.preventDefault();
+  if (mode() === "ptt") { if (!e.repeat) pttDown(); } else $("mic").click();
+});
+document.addEventListener("keyup", e => { if (e.code === "Space" && e.target === document.body && mode() === "ptt") { e.preventDefault(); pttUp(); } });
+</script>
+</body>
+</html>

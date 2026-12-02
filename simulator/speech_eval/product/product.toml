@@ -1,0 +1,52 @@
+# Product evaluation instance (speech_eval/product): config.toml with memory off, own DB, port 8766.
+# Run from /srv/llm/benchmarks/speech/product/server (session recordings land in its logs/sessions).
+# Copy to config.toml and pass with --config. Every key is optional; defaults in voice_runtime/config.py.
+
+[omni]
+url = "ws://127.0.0.1:9060/backend"          # scripts/run-omni-server.sh
+sliding_window_mode = "basic"                  # keeps long sessions alive past n_ctx
+sliding_window_high_water = 6000
+sliding_window_low_water = 4500
+tts_max_tokens_per_chunk = 40                  # audio tokens per 1 s step (upstream 26 drops words)
+tts_final_max_tokens = 200                     # last step of a reply flushes the rest
+listen_prob_scale = 1.25                       # >1 = model less eager to start talking (1.0 = upstream)
+
+[asr]                                          # VAD feeding ASR -> router
+vad_threshold = 0.6                            # speech probability; higher = ignores more noise
+min_silence_s = 0.6                            # pause that ends an utterance; lower = faster, more splits
+min_speech_s = 0.4                             # ignore blips shorter than this
+
+[voxtral]                                      # streaming STT for the text / cascade modes
+min_decode_interval_ms = 80                    # library default 1000 adds ~1 s of lag
+delay_tokens = 6                               # x 80 ms; lower = faster, less accurate
+
+[tts]                                          # Kokoro on CPU, cascade mode
+voice = "af_heart"
+speed = 1.0
+tool_filler = "One moment."                    # "" to disable
+
+[memory]                                       # product eval: OFF (no writes into the user's memory store)
+enabled = false
+dir = "data/memory"                            # embedded Qdrant + Mem0 history
+inline_max = 30                                # up to this many: all memories go in every prompt
+idle_s = 15                                    # write queued turns after this much quiet
+
+[llm]                                          # router + ask_expert; scripts/run-router-llm.sh
+base_url = "http://127.0.0.1:8080/v1"
+model = "qwen3.8-flash-next"
+
+[tools]
+weather = true                                 # open-meteo.com
+expert = true
+video_url = ""                                 # gufo `serve video` base URL once H3 weights exist
+
+[server]
+host = "127.0.0.1"
+port = 8766
+db = "/srv/llm/benchmarks/speech/product/server/product.db"   # keep eval sessions out of data/iwsim.db
+
+# MCP servers (stdio). Their tools appear to the router as <name>__<tool>.
+[[mcp_servers]]
+name = "time"
+command = "uvx"
+args = ["mcp-server-time", "--local-timezone", "Europe/Warsaw"]

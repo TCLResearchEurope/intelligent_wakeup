@@ -1,0 +1,193 @@
+{
+ "format": "iwsim-speech-bundle/1",
+ "name": "asr-de-fastconformer-hybrid-large-pc-int8",
+ "task": "asr",
+ "language": "de",
+ "languages": [
+  "de"
+ ],
+ "model": "NVIDIA STT De FastConformer Hybrid Transducer-CTC Large P&C (transducer head, sherpa-onnx export)",
+ "quant": "int8",
+ "weights_dir": "/srv/llm/speech-bundles/asr-de-fastconformer-hybrid-large-pc-int8",
+ "source_url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8.tar.bz2",
+ "upstream_url": "https://huggingface.co/nvidia/stt_de_fastconformer_hybrid_large_pc",
+ "licence": {
+  "spdx": "CC-BY-4.0",
+  "attribution": "STT De FastConformer Hybrid Large P&C by NVIDIA, licensed under CC BY 4.0. ONNX export by the k2-fsa/sherpa-onnx project (Apache-2.0). Silero VAD (silero_vad.onnx) by Silero Team, MIT licence.",
+  "components": [
+   {
+    "file": "encoder.int8.onnx, decoder.int8.onnx, joiner.int8.onnx, tokens.txt",
+    "spdx": "CC-BY-4.0",
+    "holder": "NVIDIA"
+   },
+   {
+    "file": "silero_vad.onnx",
+    "spdx": "MIT",
+    "holder": "Silero Team"
+   }
+  ]
+ },
+ "runtime": {
+  "engine": "sherpa-offline-asr",
+  "python": ">=3.10",
+  "packages": {
+   "sherpa-onnx": "2.0.2",
+   "numpy": ">=1.24"
+  },
+  "device": "cpu",
+  "config": {
+   "factory": "from_transducer",
+   "args": {
+    "encoder": "@encoder.int8.onnx",
+    "decoder": "@decoder.int8.onnx",
+    "joiner": "@joiner.int8.onnx",
+    "tokens": "@tokens.txt",
+    "model_type": "nemo_transducer",
+    "decoding_method": "greedy_search"
+   },
+   "vad": "@silero_vad.onnx",
+   "max_segment_s": 30
+  }
+ },
+ "recommended_threads": 4,
+ "input": "wav, any rate (resampled to 16 kHz mono); language is detected by the model (no language argument)",
+ "output": "text with punctuation and casing",
+ "biasing": "sherpa-onnx transducer supports hotwords_file/hotwords_score (modified beam search); not enabled in this bundle",
+ "selftest": {
+  "input": "@test_wavs/de.wav",
+  "expect_contains": "Wurst"
+ },
+ "build": {
+  "sources": [
+   {
+    "src": "/srv/llm/models/asr/sherpa-p2/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8/encoder.int8.onnx",
+    "dst": "encoder.int8.onnx"
+   },
+   {
+    "src": "/srv/llm/models/asr/sherpa-p2/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8/decoder.int8.onnx",
+    "dst": "decoder.int8.onnx"
+   },
+   {
+    "src": "/srv/llm/models/asr/sherpa-p2/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8/joiner.int8.onnx",
+    "dst": "joiner.int8.onnx"
+   },
+   {
+    "src": "/srv/llm/models/asr/sherpa-p2/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8/tokens.txt",
+    "dst": "tokens.txt"
+   },
+   {
+    "src": "/srv/llm/models/asr/sherpa-p2/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8/test_wavs/*.wav",
+    "dst": "test_wavs/"
+   },
+   {
+    "src": "/srv/llm/models/asr/silero_vad.onnx",
+    "dst": "silero_vad.onnx"
+   }
+  ]
+ },
+ "metrics": [
+  {
+   "name": "warm load: ready (model loaded)",
+   "value": 0.5473,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/asr-de-fastconformer-hybrid-large-pc-int8/loadtime-idle-warm.json"
+  },
+  {
+   "name": "warm load: first result",
+   "value": 0.5812,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/asr-de-fastconformer-hybrid-large-pc-int8/loadtime-idle-warm.json"
+  },
+  {
+   "name": "peak RSS (whole process, selftest)",
+   "value": 224.9,
+   "unit": "MiB",
+   "condition": "loadtime sampler",
+   "source": "reports/speech/data/devops/bundles/asr-de-fastconformer-hybrid-large-pc-int8/loadtime-idle-warm.json"
+  },
+  {
+   "name": "cold load: ready (model loaded)",
+   "value": 0.6205,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/asr-de-fastconformer-hybrid-large-pc-int8/loadtime-idle-cold.json"
+  },
+  {
+   "name": "cold load: first result",
+   "value": 0.6539,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/asr-de-fastconformer-hybrid-large-pc-int8/loadtime-idle-cold.json"
+  },
+  {
+   "name": "fullcold load: ready (model loaded)",
+   "value": 0.7037,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/asr-de-fastconformer-hybrid-large-pc-int8/loadtime-idle-fullcold.json"
+  },
+  {
+   "name": "fullcold load: first result",
+   "value": 0.7423,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/asr-de-fastconformer-hybrid-large-pc-int8/loadtime-idle-fullcold.json"
+  },
+  {
+   "name": "WER short-de",
+   "value": 6.96,
+   "unit": "%",
+   "condition": "idle, 4 thr",
+   "source": "reports/speech/data/asr/phase2/p2_asr_runs.csv (set=short-de, model=fc-de-pc)"
+  },
+  {
+   "name": "WER cmd-de",
+   "value": 4.33,
+   "unit": "%",
+   "condition": "idle, 4 thr",
+   "source": "reports/speech/data/asr/phase2/p2_asr_runs.csv (set=cmd-de, model=fc-de-pc)"
+  },
+  {
+   "name": "PTT latency p50 short-de",
+   "value": 66.0,
+   "unit": "ms",
+   "condition": "idle, 4 thr",
+   "source": "reports/speech/data/asr/phase2/p2_asr_runs.csv (set=short-de, model=fc-de-pc)"
+  }
+ ],
+ "files": [
+  {
+   "path": "decoder.int8.onnx",
+   "size": 3955863,
+   "sha256": "4633a4b0a3f21f7ace4df02e772f5b5e63d45f84a71ee1e2660998fc4beb46ad"
+  },
+  {
+   "path": "encoder.int8.onnx",
+   "size": 131114014,
+   "sha256": "10fbb959c36c461afb02ea87c109119eb001f30e91a130663bd6d5bbcba74ba9"
+  },
+  {
+   "path": "joiner.int8.onnx",
+   "size": 1408183,
+   "sha256": "bac3af36a9bd66bfcad2ae6a35f17c7853e034e497134a8b0cbe48a8e954bd9f"
+  },
+  {
+   "path": "silero_vad.onnx",
+   "size": 643854,
+   "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+  },
+  {
+   "path": "test_wavs/de.wav",
+   "size": 121388,
+   "sha256": "36d3c4845b9808a1656a2a2e92d884590e2db94389e6fe559643291ae0cd3710"
+  },
+  {
+   "path": "tokens.txt",
+   "size": 10686,
+   "sha256": "abb1136142604d6d1766ad5060bd4f4b1048d7a096cd094b2d40eec3e666be9f"
+  }
+ ],
+ "size_mib": 130.9
+}

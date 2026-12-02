@@ -1,0 +1,58 @@
+# Download the LLM weights from Hugging Face onto the NAS (NAS_ROOT/models), at pinned revisions.
+#   kubectl create -f k8s/jobs/fetch-models.yaml          # both models (~126 GB)
+#   kubectl logs -f job/iwsim-fetch-models
+# Edit MODELS below to fetch only one. Re-running skips files that are already complete.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: iwsim-fetch-models
+  labels:
+    app.kubernetes.io/part-of: intelligent-wakeup-sim
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      imagePullSecrets:
+        - name: gitlab-auth
+      securityContext:
+        runAsUser: 1000                # owner of the NAS dir
+        runAsGroup: 1000
+      tolerations:
+        - key: schedule
+          operator: Exists
+      containers:
+        - name: fetch
+          image: gitlab-registry.tcl-research.pl/tcl-research/auto-ml/devine/tclq-llm:llamacpp-b11719-cu128-server
+          env:
+            - {name: NVIDIA_VISIBLE_DEVICES, value: none}
+            - {name: HOME, value: /tmp}
+            - {name: HF_HOME, value: /tmp/hf}
+            - {name: HF_HUB_DOWNLOAD_TIMEOUT, value: "120"}
+            # name|repo|revision|include pattern -- one per line
+            - name: MODELS
+              value: |
+                qwen3.8-flash-next|unsloth/Qwen3.8-Flash-Next-GGUF|38bb39ee97821de2c9009abb7e93950eec396e66|UD-Q4_K_XL/*
+                gemma-4-26B-A4B-it-qat-q4_0|google/gemma-4-26B-A4B-it-qat-q4_0-gguf|d1c082be9cf3c8a514acf63b8761f4b41935842e|gemma-4-26B_q4_0-it.gguf
+          command: ["python3", "-c"]
+          args:
+            - |
+              import os
+              from huggingface_hub import snapshot_download
+              for line in filter(None, (l.strip() for l in os.environ["MODELS"].splitlines())):
+                  name, repo, rev, pattern = line.split("|")
+                  out = f"/work/models/{name}"
+                  print(f"{repo}@{rev[:8]} {pattern} -> {out}", flush=True)
+                  snapshot_download(repo, revision=rev, allow_patterns=[pattern], local_dir=out, max_workers=4)
+              os.system("du -sh /work/models/*")
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "4", memory: 8Gi}
+          volumeMounts:
+            - {name: work, mountPath: /work}
+      volumes:
+        - name: work
+          hostPath:
+            path: /nas/projects/st/models/msowanski/intelligent-wakeup-sim   # NAS_ROOT
+            type: DirectoryOrCreate

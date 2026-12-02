@@ -1,0 +1,189 @@
+{
+ "format": "iwsim-speech-bundle/1",
+ "name": "tts-de-kittentts2-nano",
+ "task": "tts",
+ "language": "de",
+ "languages": [
+  "de"
+ ],
+ "model": "KittenTTS 2 nano (KittenML), voice Anna",
+ "quant": "int8 weights (ONNX, DequantizeLinear), fp32 activations",
+ "weights_dir": "/srv/llm/speech-bundles/tts-de-kittentts2-nano",
+ "source_url": "https://huggingface.co/KittenML/kitten-tts-2-nano",
+ "licence": {
+  "spdx": "Apache-2.0",
+  "attribution": "Kitten TTS 2 Nano by KittenML, Apache License 2.0.",
+  "runtime_note": "Runtime G2P is espeak-ng (GPL-3.0-or-later) via phonemizer + espeakng-loader: legal review (07 §5).",
+  "components": [
+   {
+    "file": "kitten_tts_2_nano_de.onnx, voices_de.npz, config.json, vocab.json",
+    "spdx": "Apache-2.0",
+    "holder": "KittenML"
+   }
+  ]
+ },
+ "runtime": {
+  "engine": "kittenml",
+  "python": ">=3.10",
+  "python_bin": "/srv/llm/envs/kitten2/bin/python",
+  "packages": {
+   "kittenml": "0.9.8",
+   "onnxruntime": "1.32.0",
+   "phonemizer": "3.6.0",
+   "espeakng-loader": "0.2.4",
+   "numpy": ">=1.24"
+  },
+  "device": "cpu",
+  "config": {
+   "model_dir": "@.",
+   "voice": "Anna",
+   "lang": "de",
+   "sample_rate": 24000
+  },
+  "env_note": "kittenml is not in the repo .venv (deps.lock): run with /srv/llm/envs/kitten2/bin/python or any env with the packages above; torch is NOT needed for de/fr (ONNX backend)"
+ },
+ "recommended_threads": 4,
+ "input": "UTF-8 text (kittenml normalises numbers)",
+ "output": "wav 24 kHz mono int16",
+ "selftest": {
+  "input": "Guten Tag. Morgen wird es in Berlin sonnig, bei etwa achtzehn Grad."
+ },
+ "metrics": [
+  {
+   "name": "warm load: ready (model loaded)",
+   "value": 0.4438,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/tts-de-kittentts2-nano/loadtime-idle-warm.json"
+  },
+  {
+   "name": "warm load: first result",
+   "value": 0.7051,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/tts-de-kittentts2-nano/loadtime-idle-warm.json"
+  },
+  {
+   "name": "peak RSS (whole process, selftest)",
+   "value": 223.6,
+   "unit": "MiB",
+   "condition": "loadtime sampler",
+   "source": "reports/speech/data/devops/bundles/tts-de-kittentts2-nano/loadtime-idle-warm.json"
+  },
+  {
+   "name": "cold load: ready (model loaded)",
+   "value": 0.452,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/tts-de-kittentts2-nano/loadtime-idle-cold.json"
+  },
+  {
+   "name": "cold load: first result",
+   "value": 0.7133,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/tts-de-kittentts2-nano/loadtime-idle-cold.json"
+  },
+  {
+   "name": "fullcold load: ready (model loaded)",
+   "value": 0.6018,
+   "unit": "s",
+   "condition": "median of 5, LLM idle, recommended threads",
+   "source": "reports/speech/data/devops/bundles/tts-de-kittentts2-nano/loadtime-idle-fullcold.json"
+  },
+  {
+   "name": "fullcold load: first result",
+   "value": 0.8701,
+   "unit": "s",
+   "condition": "selftest input",
+   "source": "reports/speech/data/devops/bundles/tts-de-kittentts2-nano/loadtime-idle-fullcold.json"
+  },
+  {
+   "name": "TTFA p50 (whole reply) tts-smoke-de",
+   "value": 0.148,
+   "unit": "s",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=kitten2-nano, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  },
+  {
+   "name": "TTFA p50 (whole reply) tts-smoke-de",
+   "value": 0.2958,
+   "unit": "s",
+   "condition": "llm-decode, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=kitten2-nano, lang=de, texts=tts-smoke-de, threads=4, condition=llm-decode)"
+  },
+  {
+   "name": "RTF p50 tts-smoke-de",
+   "value": 0.0435,
+   "unit": "",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=kitten2-nano, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  },
+  {
+   "name": "round-trip WER tts-smoke-de",
+   "value": 22.42,
+   "unit": "%",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=kitten2-nano, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  },
+  {
+   "name": "UTMOS tts-smoke-de",
+   "value": 3.936,
+   "unit": "",
+   "condition": "idle, 4 thr (tts 07)",
+   "source": "reports/speech/data/tts/tts_runs.csv (cand=kitten2-nano, lang=de, texts=tts-smoke-de, threads=4, condition=idle)"
+  }
+ ],
+ "build": {
+  "sources": [
+   {
+    "src": "/srv/llm/models/tts/p2/kitten-tts-2-nano/kitten_tts_2_nano_de.onnx",
+    "dst": "kitten_tts_2_nano_de.onnx"
+   },
+   {
+    "src": "/srv/llm/models/tts/p2/kitten-tts-2-nano/voices_de.npz",
+    "dst": "voices_de.npz"
+   },
+   {
+    "src": "/srv/llm/models/tts/p2/kitten-tts-2-nano/config.json",
+    "dst": "config.json"
+   },
+   {
+    "src": "/srv/llm/models/tts/p2/kitten-tts-2-nano/vocab.json",
+    "dst": "vocab.json"
+   },
+   {
+    "src": "/srv/llm/models/tts/p2/kitten-tts-2-nano/README.md",
+    "dst": "MODEL_CARD.md"
+   }
+  ]
+ },
+ "files": [
+  {
+   "path": "MODEL_CARD.md",
+   "size": 3714,
+   "sha256": "381c3c1a52b5737b8255620c90b515617fb9199736ba5226718522cd19fe8872"
+  },
+  {
+   "path": "config.json",
+   "size": 21108,
+   "sha256": "165db76ea801f743b41ab922bdb50d0fcd40ea2b03db1dd0c9c3ce240cf73db7"
+  },
+  {
+   "path": "kitten_tts_2_nano_de.onnx",
+   "size": 17364795,
+   "sha256": "ca09996f77955c3c50ac7713f4660fb1c4aa7c691a2db97ad4161942fd1127f6"
+  },
+  {
+   "path": "vocab.json",
+   "size": 1313,
+   "sha256": "f96ba7baac25095152c28d9d23bca33685cd7411aad802f9fb1c9a3d2b06d046"
+  },
+  {
+   "path": "voices_de.npz",
+   "size": 2089942,
+   "sha256": "6e2d792497a0097ce8deec3ec1ead649653dcaf7c1819faadc2789e89ac31827"
+  }
+ ],
+ "size_mib": 18.6
+}

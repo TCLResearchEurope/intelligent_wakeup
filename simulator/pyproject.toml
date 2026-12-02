@@ -1,0 +1,36 @@
+[project]
+name = "intelligent-wakeup-sim"
+version = "0.1.0"
+description = "Local multi-agent voice runtime: MiniCPM-o full-duplex front-end + tool-calling router on Strix Halo"
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.10",
+    "fastembed>=0.9.1",
+    "httpx>=0.27",
+    "kokoro-onnx>=0.6.1",
+    "mcp>=1.2",
+    "mem0ai>=2.2.1",
+    "misaki[zh]>=0.9",
+    "numpy>=1.26",
+    "qdrant-client>=1.20.0",
+    "sherpa-onnx>=1.12",
+    "transcribe-cpp",          # Voxtral Realtime STT binding; native lib = our HIP build
+    "websockets>=13",
+]
+
+[project.scripts]
+voice-runtime = "voice_runtime.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["voice_runtime"]
+
+[tool.uv.sources]
+transcribe-cpp = { path = "third_party/transcribe.cpp/bindings/python", editable = true }
+
+[tool.uv]
+# Use our own HIP build of libtranscribe (TRANSCRIBE_LIBRARY), not the prebuilt CPU/Vulkan wheel.
+override-dependencies = ["transcribe-cpp-native; sys_platform == 'never'"]
