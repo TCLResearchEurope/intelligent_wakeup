@@ -86,6 +86,7 @@ def make_manifest() -> int:
             "git_commit": os.environ.get("IWSIM_GIT_COMMIT", ""), "base_image": os.environ.get("IWSIM_BASE_IMAGE", ""),
             "version": os.environ.get("IWSIM_VERSION", "")}
     man = {"image": info, "files": {str(p): [p.stat().st_size, d] for p, d in zip(files, digests)}}
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     MANIFEST.write_text(json.dumps(man, indent=0))
     total = sum(v[0] for v in man["files"].values())
     print(f"manifest: {len(files)} files, {total / 2**30:.2f} GiB -> {MANIFEST}")
