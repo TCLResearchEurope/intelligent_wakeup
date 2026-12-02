@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import os
+import ssl
 import time
 import wave
 from pathlib import Path
@@ -255,6 +256,9 @@ def main() -> None:
     ap.add_argument("--config")
     ap.add_argument("--host")
     ap.add_argument("--port", type=int)
+    ap.add_argument("--https-port", type=int, help="also serve HTTPS here (browsers allow the mic only on https/localhost)")
+    ap.add_argument("--tls-cert", help="PEM certificate for --https-port")
+    ap.add_argument("--tls-key", help="PEM private key for --https-port")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     cfg = load_config(a.config)
@@ -277,7 +281,27 @@ def main() -> None:
     web_app.router.add_get("/api/memories", app.api_memories)
     web_app.router.add_post("/api/memories/flush", app.api_memories)
     web_app.router.add_delete("/api/memories/{mid}", app.api_memories)
-    web.run_app(web_app, host=host, port=port)
+    if not (a.https_port and a.tls_cert and a.tls_key):
+        web.run_app(web_app, host=host, port=port)
+        return
+    ssl_ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    ssl_ctx.load_cert_chain(a.tls_cert, a.tls_key)
+
+    async def serve() -> None:
+        runner = web.AppRunner(web_app)
+        await runner.setup()
+        await web.TCPSite(runner, host, port).start()
+        await web.TCPSite(runner, host, a.https_port, ssl_context=ssl_ctx).start()
+        log.info("serving http://%s:%d and https://%s:%d", host, port, host, a.https_port)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await runner.cleanup()
+
+    try:
+        asyncio.run(serve())
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":
