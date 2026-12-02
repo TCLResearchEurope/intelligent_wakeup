@@ -64,7 +64,8 @@ class McpServerConfig:
 @dataclass
 class ToolsConfig:
     weather: bool = True           # open-meteo.com (public API, sends only the city name)
-    expert: bool = True            # ask_expert -> the same LLM with a longer reasoning budget
+    # ask_expert sends the question to the same LLM again: only useful with a bigger expert model behind base_url
+    expert: bool = False
 
 
 @dataclass
