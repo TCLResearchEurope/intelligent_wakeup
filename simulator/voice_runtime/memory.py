@@ -1,11 +1,11 @@
 """Long-term memory across sessions: Mem0 (LLM fact extraction + vector search).
 
-- LLM: Qwen3.8 Flash-Next on gufo (OpenAI-compatible; gufo supports json_object/json_schema).
+- LLM: the chat LLM (OpenAI-compatible, json_object responses; on k8s the llama.cpp server).
 - Embeddings: fastembed on CPU (multilingual MiniLM, 384-d) -- no GPU budget used.
 - Vector store: embedded Qdrant under data/memory (no server).
 
 Reads (search) take ~10 ms and run on every turn. Writes need an LLM pass (1-11 s measured)
-and gufo serves one request at a time, so turns are queued and written in one batch when the
+and the LLM server runs one request at a time (--parallel 1), so turns are queued and written in one batch when the
 conversation has been idle for `idle_s` or the session ends -- never in front of a live reply.
 """
 from __future__ import annotations
@@ -93,8 +93,7 @@ class MemoryService:
             self._all_cache = None
 
     # ------------------------------------------------------------ write (deferred)
-    # set by the server: False while the chat LLM is unloaded (e.g. MiniMax H3 loaded). Behind llama-swap a
-    # background write would otherwise load the LLM again and evict the video model mid-render.
+    # hook: False holds queued writes back (always True here)
     can_write: Callable[[], bool] = staticmethod(lambda: True)
 
     def turn_started(self) -> None:

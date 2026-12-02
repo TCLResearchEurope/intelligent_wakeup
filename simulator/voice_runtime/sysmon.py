@@ -53,12 +53,12 @@ def _gpu_metrics() -> dict[str, float]:
 
 def _label(pid: int, comm: str) -> str:
     cmd = _read(f"/proc/{pid}/cmdline").replace("\0", " ")
-    if comm == "gufo":
-        return "Qwen3.8 Flash-Next · gufo"
-    if comm.startswith("llama-omni"):
-        return "MiniCPM-o duplex · llama.cpp-omni"
-    if "stt_worker.py" in cmd:
-        return "Voxtral STT · transcribe.cpp"
+    if comm == "llama-server":
+        return "LLM · llama.cpp"
+    if "asr-multi-parakeet" in cmd:
+        return "ASR · Parakeet v3"
+    if "tts-en-kokoro" in cmd:
+        return "TTS · Kokoro"
     if comm == "voice-runtime":
         return "Intelligent Wakeup Sim runtime · ASR, TTS, memory"
     return comm

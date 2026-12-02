@@ -251,29 +251,9 @@ def asr_main(man, wdir, a) -> int:
 
 
 # ----------------------------------------------------------------------------- TTS
-_ESPEAK_READY = False
-
-
-def espeak_ipa(text: str, voice: str) -> str:
-    """espeak-ng IPA via phonemizer + the espeak-ng library/data shipped by espeakng-loader (= piper_phonemize IPA)."""
-    global _ESPEAK_READY
-    from phonemizer import phonemize
-    if not _ESPEAK_READY:
-        import espeakng_loader
-        from phonemizer.backend.espeak.wrapper import EspeakWrapper
-        EspeakWrapper.set_library(espeakng_loader.get_library_path())
-        EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
-        _ESPEAK_READY = True
-    return phonemize(text, language=voice, backend="espeak", preserve_punctuation=True, with_stress=True, njobs=1).strip()
-
-
-_LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z' .-]*[A-Za-z]|[A-Za-z]")
-
-
 class KokoroOnnxTts:
     """runtime.config = {"model": "@model.onnx", "voices": "@voices.bin", "voice": "af_heart", "lang": "en-us",
-    "graph_optimization": "disable_all" (for pre-optimised optext files),
-    "g2p": "espeak" (default) | "misaki-zh" (jieba+pypinyin ZH G2P, Latin runs via espeak en-us)}"""
+    "graph_optimization": "disable_all" (for pre-optimised optext files)}; G2P: espeak-ng (kokoro-onnx)"""
 
     def __init__(self, cfg: dict, wdir: str, threads: int):
         import onnxruntime as ort
@@ -287,140 +267,12 @@ class KokoroOnnxTts:
         sess = ort.InferenceSession(c["model"], so, providers=["CPUExecutionProvider"])
         self.k = Kokoro.from_session(sess, c["voices"])
         self.voice, self.lang = c.get("voice", "af_heart"), c.get("lang", "en-us")
-        self.zh = None
-        if c.get("g2p") == "misaki-zh":
-            from misaki import zh
-            self.zh = zh.ZHG2P()
-
-    def _zh_phonemes(self, text: str) -> str:
-        out, pos = [], 0
-        for m in _LATIN_RUN.finditer(text):
-            if m.start() > pos:
-                out.append(self.zh(text[pos:m.start()])[0])
-            out.append(" " + self.k.tokenizer.phonemize(m.group(0), "en-us") + " ")
-            pos = m.end()
-        if pos < len(text):
-            out.append(self.zh(text[pos:])[0])
-        return "".join(out).strip()
 
     def synth(self, text: str, voice: str | None, speed: float) -> tuple[np.ndarray, int]:
-        if self.zh is not None:
-            return self.k.create(self._zh_phonemes(text), voice=voice or self.voice, speed=speed, is_phonemes=True)
         return self.k.create(text, voice=voice or self.voice, speed=speed, lang=self.lang)
 
 
-class SherpaOfflineTts:
-    """runtime.config = {"model": {"kokoro": {"model": "@model.onnx", ...}}, "rule_fsts": "@a.fst",
-    "sid": 0, "espeak_voice": "de"}  (kinds: kokoro, vits, matcha, kitten, ...). sherpa-onnx 2.x has no built-in
-    espeak: with "espeak_voice" (Piper / Kitten) the phonemes are computed by espeak-ng (phonemizer) and passed in."""
-
-    def __init__(self, cfg: dict, wdir: str, threads: int):
-        import sherpa_onnx as so
-        c = resolve(cfg, wdir)
-        mc = so.OfflineTtsModelConfig()
-        for kind, args in c["model"].items():
-            sub = getattr(so, f"OfflineTts{kind.capitalize()}ModelConfig")()
-            for k, v in args.items():
-                setattr(sub, k, v)
-            setattr(mc, kind, sub)
-        mc.num_threads = threads
-        mc.provider = "cpu"
-        tc = so.OfflineTtsConfig(model=mc, rule_fsts=c.get("rule_fsts", ""), rule_fars=c.get("rule_fars", ""),
-                                 max_num_sentences=1)
-        self.tts = so.OfflineTts(tc)
-        self.sid = int(c.get("sid", 0))
-        self.voices = c.get("voices_by_name", {})
-        self.espeak_voice = c.get("espeak_voice", "")
-
-    def synth(self, text: str, voice: str | None, speed: float) -> tuple[np.ndarray, int]:
-        sid = self.sid if voice is None else int(self.voices.get(voice, voice))
-        if self.espeak_voice:
-            import sherpa_onnx as so
-            gc_ = so.GenerationConfig()
-            gc_.sid, gc_.speed = sid, speed
-            gc_.phoneme_codepoints = [[ord(ch) for ch in espeak_ipa(text, self.espeak_voice)]]
-            g = self.tts.generate(text, gc_)
-        else:
-            g = self.tts.generate(text, sid=sid, speed=speed)
-        return np.asarray(g.samples, np.float32), g.sample_rate
-
-
-class KittenmlTts:
-    """KittenTTS 2 via the `kittenml` package (ONNX backend, int8 weights, espeak-ng G2P for de/fr).
-    runtime.config = {"model_dir": "@.", "voice": "Anna"}  (the voice selects the language)"""
-
-    def __init__(self, cfg: dict, wdir: str, threads: int):
-        from kittenml import KittenTTS
-        c = resolve(cfg, wdir)
-        self.m = KittenTTS(c.get("model_dir", wdir))
-        self.m.threads = threads            # ORT sessions are created lazily from .threads
-        self.voice = c.get("voice")
-        self.sr = int(c.get("sample_rate", 24000))
-        self.m.generate("Hallo." if c.get("lang") == "de" else "Bonjour." if c.get("lang") == "fr" else "Hello.",
-                        voice=self.voice)    # build the session + voice pack now, not on the first request
-
-    def synth(self, text: str, voice: str | None, speed: float) -> tuple[np.ndarray, int]:
-        a = self.m.generate(text, voice=voice or self.voice, speed=speed)
-        return np.asarray(a, np.float32).reshape(-1), self.sr
-
-
-class Piper15Tts:
-    """Piper 1.5 voices (rhasspy/piper-voices retrains) run directly with onnxruntime; sherpa-onnx cannot merge their
-    vowel clusters. Frontend as piper1: espeak-ng IPA per sentence, NFD, vowel clusters merged, ids ^ _ (p _)* $.
-    runtime.config = {"model": "@xx_XX-name-medium.onnx"}  (voice json = model + ".json"). Port of tts' Piper15Engine."""
-    ESPEAK_FIX = {"fr": "fr-fr", "en": "en-us"}
-
-    def __init__(self, cfg: dict, wdir: str, threads: int):
-        import onnxruntime as ort
-        c = resolve(cfg, wdir)
-        vc = json.load(open(c["model"] + ".json"))
-        self.sr = vc["audio"]["sample_rate"]
-        ev = vc["espeak"]["voice"]
-        self.espeak = c.get("espeak_voice") or self.ESPEAK_FIX.get(ev, ev)
-        self.idmap = vc["phoneme_id_map"]
-        self.clusters = {tuple(x) for x in vc.get("vowel_clusters", [])}
-        inf = vc.get("inference", {})
-        self.noise, self.length, self.noise_w = inf.get("noise_scale", 0.667), inf.get("length_scale", 1.0), inf.get("noise_w", 0.8)
-        so = ort.SessionOptions()
-        so.intra_op_num_threads = threads
-        so.inter_op_num_threads = 1
-        self.sess = ort.InferenceSession(c["model"], so, providers=["CPUExecutionProvider"])
-        self.synth("warm up.", None, 1.0)
-
-    def _ids(self, sent: str) -> list[int]:
-        import unicodedata
-        ph = list(unicodedata.normalize("NFD", espeak_ipa(sent, self.espeak)))
-        if self.clusters:
-            mx, out, i = max(len(x) for x in self.clusters), [], 0
-            while i < len(ph):
-                for n in range(min(mx, len(ph) - i), 1, -1):
-                    if tuple(ph[i:i + n]) in self.clusters:
-                        out.append("".join(ph[i:i + n]))
-                        i += n
-                        break
-                else:
-                    out.append(ph[i])
-                    i += 1
-            ph = out
-        m = self.idmap
-        ids = m["^"] + m["_"]
-        for p_ in ph:
-            if p_ in m:
-                ids += m[p_] + m["_"]
-        return ids + m["$"]
-
-    def synth(self, text: str, voice: str | None, speed: float) -> tuple[np.ndarray, int]:
-        outs = []
-        for sent in _sentences(text) or [text]:
-            ids = np.array([self._ids(sent)], np.int64)
-            a = self.sess.run(None, {"input": ids, "input_lengths": np.array([ids.shape[1]], np.int64),
-                                     "scales": np.array([self.noise, self.length / speed, self.noise_w], np.float32)})[0]
-            outs.append(a.reshape(-1))
-        return np.concatenate(outs).astype(np.float32), self.sr
-
-
-TTS_ENGINES = {"kokoro-onnx": KokoroOnnxTts, "sherpa-offline-tts": SherpaOfflineTts,
-               "kittenml": KittenmlTts, "piper15": Piper15Tts}
+TTS_ENGINES = {"kokoro-onnx": KokoroOnnxTts}
 
 
 def tts_main(man, wdir, a) -> int:

@@ -1,7 +1,7 @@
 # Download the LLM weights from Hugging Face onto the NAS (NAS_ROOT/models), at pinned revisions.
-#   kubectl create -f k8s/jobs/fetch-models.yaml          # both models (~126 GB)
+#   kubectl create -f k8s/jobs/fetch-models.yaml          # Gemma 4 26B-A4B (14.4 GB)
 #   kubectl logs -f job/iwsim-fetch-models
-# Edit MODELS below to fetch only one. Re-running skips files that are already complete.
+# Re-running skips files that are already complete.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -33,7 +33,6 @@ spec:
             # name|repo|revision|include pattern -- one per line
             - name: MODELS
               value: |
-                qwen3.8-flash-next|unsloth/Qwen3.8-Flash-Next-GGUF|38bb39ee97821de2c9009abb7e93950eec396e66|UD-Q4_K_XL/*
                 gemma-4-26B-A4B-it-qat-q4_0|google/gemma-4-26B-A4B-it-qat-q4_0-gguf|d1c082be9cf3c8a514acf63b8761f4b41935842e|gemma-4-26B_q4_0-it.gguf
           command: ["python3", "-c"]
           args:

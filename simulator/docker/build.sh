@@ -5,11 +5,10 @@
 #     --save   also write dist/intelligent-wakeup-sim-<version>.tar.gz + .sha256 (docker save | gzip)
 #     --push   tag and push to $REGISTRY (the k8s deployment pulls from there)
 # Inputs (named build contexts), each overridable:
-#   BUNDLES_DIR      speech bundle weights          default /srv/llm/speech-bundles (EVO-X2 box)
-#   REPLAY_DIR       ready Replay dir (html + timeline.json + audio/); default: staged from $REPLAY_RUN
-#   REPLAY_RUN       recorded demo run              default /srv/llm/benchmarks/speech/demo/run5
+#   BUNDLES_DIR      speech bundle weights (asr-multi-parakeet-tdt-0.6b-v3-int8/, tts-en-kokoro-82m-v1.0-int8/)
+#                    default /srv/llm/speech-bundles (EVO-X2 box)
 #   FASTEMBED_CACHE  fastembed cache                default /tmp/fastembed_cache
-# Without the EVO box: docker/stage-from-image.sh extracts all three from an earlier image and prints the exports.
+# Anywhere else: docker/stage-from-image.sh extracts both from an earlier image and prints the exports.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 SAVE=0; PUSH=0
@@ -20,21 +19,13 @@ VERSION=${1:-$(date +%Y%m%d)-$(git rev-parse --short HEAD)}
 NAME=intelligent-wakeup-sim
 REGISTRY=${REGISTRY:-gitlab-registry.tcl-research.pl/tcl-research/voice-assistant-for-tvs/intelligent_wakeup-sim}
 BUNDLES_DIR=${BUNDLES_DIR:-/srv/llm/speech-bundles}
-REPLAY_RUN=${REPLAY_RUN:-/srv/llm/benchmarks/speech/demo/run5}
 FASTEMBED_CACHE=${FASTEMBED_CACHE:-/tmp/fastembed_cache}
 BASE=${BASE:-python:3.12-slim-bookworm}
 [ -z "$(git status --porcelain -- voice_runtime docker deliverables/speech-models)" ] \
   || echo "WARNING: uncommitted changes in voice_runtime/docker/deliverables: the image will not match commit $(git rev-parse --short HEAD)" >&2
 
-if [ -z "${REPLAY_DIR:-}" ]; then
-  REPLAY_DIR="$ROOT/data/docker-stage/replay"; rm -rf "$REPLAY_DIR"; mkdir -p "$REPLAY_DIR"
-  cp speech_eval/demo/replay/speech-replay.html "$REPLAY_DIR/"
-  cp -r "$REPLAY_RUN/timeline.json" "$REPLAY_RUN/audio" "$REPLAY_DIR/"
-fi
-
 docker build -f docker/Dockerfile \
   --build-context bundles="$BUNDLES_DIR" \
-  --build-context replay="$REPLAY_DIR" \
   --build-context fastembed="$FASTEMBED_CACHE" \
   --build-arg BASE="$BASE" \
   --build-arg IWSIM_GIT_COMMIT="$(git rev-parse HEAD)" \

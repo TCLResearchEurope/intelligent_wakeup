@@ -1,4 +1,4 @@
-# Speech model bundles (Intelligent Wakeup Sim, CPU, offline)
+# Speech model bundles (CPU, offline, English)
 
 Owner: devops. One directory per bundle, named `<task>-<lang>-<model>-<quant>`:
 
@@ -37,18 +37,21 @@ Weights location: `--weights DIR` > `$SPEECH_BUNDLES_ROOT/<name>` > manifest `we
 | tool | what |
 |---|---|
 | `scripts/speech/make_bundle.py <bundle dir>` | assemble weights from manifest `build.sources` into `weights_dir`, fill `files` (sha256 + size), write run.py; `--verify` / `--verify-all` re-hash |
-| `deliverables/speech-models/offline_check.sh <name>` | selftest under strace with offline env, dead proxy, empty HOME: PASS = no AF_INET socket, no non-loopback connect, no file opened outside weights/env/repo. Output `reports/speech/data/devops/bundles/<name>/offline/` |
-| `scripts/speech/loadtime.py` + `scripts/speech/evict.py` | cold (page cache evicted) / warm load time, first result, peak RSS. See `reports/speech/05-platform-ops.md` |
 
 ## Manifest (format `iwsim-speech-bundle/1`)
 `name, task (asr|tts), language, model, quant, weights_dir, source_url, upstream_url, licence {spdx, attribution,
 components[], runtime_note?}, runtime {engine, python, packages{}, device, config}, recommended_threads, input,
 output, selftest {input, expect_contains?}, metrics [{name, value, unit, condition, source}], files [{path, size,
 sha256}], size_mib, build {sources[{src,dst}]}`. In `runtime.config` a string starting with `@` is a path inside
-the weights dir. Engines: `sherpa-offline-asr` (any sherpa-onnx OfflineRecognizer factory), `kokoro-onnx`, `kittenml` (KittenTTS 2), `piper15` (Piper 1.5 voices),
-`sherpa-offline-tts` (kokoro / vits / matcha / kitten model configs).
+the weights dir. Engines: `sherpa-offline-asr` (any sherpa-onnx OfflineRecognizer factory) and `kokoro-onnx`.
 
-Every metric's `source` points at raw data in this repo (`reports/speech/data/...`).
+Metric `source` paths (`reports/speech/data/...`) refer to the measurements in the aibox-sim repo.
 
 ## Bundles
-See the table in `reports/speech/05-platform-ops.md` §6 (kept there with the measured numbers).
+
+| bundle | task | model | notes |
+|---|---|---|---|
+| `asr-multi-parakeet-tdt-0.6b-v3-int8` | ASR | NVIDIA Parakeet-TDT 0.6B v3 (sherpa-onnx, int8), Silero VAD for long audio | multilingual model, used for English here; CC-BY-4.0 |
+| `tts-en-kokoro-82m-v1.0-int8` | TTS | Kokoro-82M v1.0 (kokoro-onnx, int8), voice `af_heart`, espeak-ng G2P | 24 kHz; Apache-2.0 (espeak-ng: GPL-3.0, separate library) |
+
+Details, metrics and licences: each bundle's `README.md` and `manifest.json`.

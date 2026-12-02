@@ -1,12 +1,9 @@
-"""Tools the router can call: built-ins, other models (expert LLM, video), and MCP servers.
+"""Tools the LLM can call: built-ins (time, weather, ask_expert) and MCP servers (stdio).
 
-A tool returns text that is injected into the duplex model as a [Tool result]. Long-running
-tools (video) return an "accepted" result immediately and call `notify` later with the final
-result, which is injected as a second [Tool result].
+A tool returns text that goes back to the LLM as the tool result, in the same turn.
 """
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
 import json
 import logging
@@ -99,41 +96,10 @@ def _expert_tool(cfg: Config, llm: httpx.AsyncClient) -> Tool:
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"].strip()
     return Tool("ask_expert",
-                "Ask a much stronger expert model a question that needs reasoning, math, code, "
+                "Ask the expert model (longer answer budget) a question that needs reasoning, math, code, "
                 "or detailed knowledge beyond small talk.",
                 _obj({"question": {"type": "string", "description": "self-contained question"}},
                      ["question"]), fn, heavy=True)
-
-
-def _video_tool(cfg: Config) -> Tool:
-    base = cfg.tools.video_url.rstrip("/")
-
-    async def poll(job_id: str, notify: Notify) -> None:
-        async with httpx.AsyncClient(base_url=base, timeout=30) as c:
-            while True:
-                await asyncio.sleep(5)
-                j = (await c.get(f"/videos/{job_id}")).json()
-                status = j.get("status")
-                if status == "completed":
-                    notify("generate_video",
-                           f"video {job_id} is ready: {base}/videos/{job_id}/content")
-                    return
-                if status in ("failed", "cancelled", "expired"):
-                    notify("generate_video", f"video {job_id} {status}: {j.get('error')}")
-                    return
-
-    async def fn(args: dict[str, Any], notify: Notify) -> str:
-        async with httpx.AsyncClient(base_url=base, timeout=30) as c:
-            r = await c.post("/videos", json={"prompt": str(args.get("prompt", "")),
-                                              "seconds": 5, "size": "512x512"})
-            r.raise_for_status()
-            job = r.json()
-        asyncio.create_task(poll(job["id"], notify))
-        return f"video generation started (job {job['id']}); it takes a few minutes"
-
-    return Tool("generate_video", "Generate a short video clip from a text description.",
-                _obj({"prompt": {"type": "string", "description": "detailed visual description"}},
-                     ["prompt"]), fn, heavy=True)
 
 
 def builtin_tools(cfg: Config, llm: httpx.AsyncClient) -> list[Tool]:
@@ -143,8 +109,6 @@ def builtin_tools(cfg: Config, llm: httpx.AsyncClient) -> list[Tool]:
                           _obj({"city": {"type": "string"}}, ["city"]), _get_weather))
     if cfg.tools.expert:
         tools.append(_expert_tool(cfg, llm))
-    if cfg.tools.video_url:
-        tools.append(_video_tool(cfg))
     return tools
 
 

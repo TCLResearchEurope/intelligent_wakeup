@@ -6,10 +6,10 @@
 
 Sections
   integrity     every file in the manifest exists with its size; sha256 for code always, for weights in full mode
-  dependencies  Python version, every pinned package in both environments, native libs, CPU features, RAM, disk
-  data          speech bundles (manifest + weights; full mode runs each bundle's own selftest), Replay recording,
-                embedding model cache, writable data volume
-  services      LLM endpoint and model switch (llama-swap) -- reachable or not; never fatal: they run outside
+  dependencies  Python version, every pinned package, native libs, CPU features, RAM, disk
+  data          speech bundles: Parakeet v3 EN ASR + Kokoro EN TTS (manifest + weights; full mode runs each
+                bundle's own selftest), embedding model cache, writable data volume
+  services      LLM endpoint -- reachable or not; never fatal: it runs outside
 
 Each check is ok / warn / fail. Exit code 1 if anything failed. Report: JSON + HTML next to it.
 """
@@ -37,11 +37,10 @@ IWSIM = Path(os.environ.get("IWSIM_HOME", "/opt/iwsim"))
 APP = Path(os.environ.get("IWSIM_APP", "/app"))
 MANIFEST = IWSIM / "MANIFEST.json"
 # what the image ships, hashed at build time
-TREES = [APP / "voice_runtime", APP / "deliverables" / "speech-models", APP / "docker", IWSIM / "replay",
+TREES = [APP / "voice_runtime", APP / "deliverables" / "speech-models", APP / "docker",
          Path("/srv/llm/speech-bundles"), Path(os.environ.get("FASTEMBED_CACHE_PATH", "/opt/fastembed_cache"))]
 SKIP_PARTS = {"__pycache__", ".locks"}
 SMALL = 4 << 20                 # quick mode still hashes files up to 4 MiB (code, configs, tokens)
-KITTEN_PY = "/srv/llm/envs/kitten2/bin/python"
 
 results: list[dict] = []
 
@@ -163,28 +162,6 @@ def run_checks(mode: str, cfg: dict) -> None:
         prov = onnxruntime.get_available_providers()
         return "ok", f"sherpa-onnx {sherpa_onnx.__version__} · onnxruntime {onnxruntime.__version__} ({', '.join(prov)}) · numpy {numpy.__version__}"
 
-    @check("dependencies", "KittenTTS environment")
-    def _():
-        if not os.access(KITTEN_PY, os.X_OK):
-            return "fail", f"{KITTEN_PY} missing"
-        reqs = APP / "docker" / "requirements-kitten.txt"
-        code = ("import sys,importlib.metadata as m\n"
-                "bad=[]\n"
-                "for l in open(sys.argv[1]):\n"
-                " l=l.split('#')[0].strip()\n"
-                " if '==' not in l: continue\n"
-                " n,v=l.split('==',1)\n"
-                " try: g=m.version(n)\n"
-                " except m.PackageNotFoundError: g=None\n"
-                " if g!=v: bad.append(f'{n} {g} (want {v})')\n"
-                "import kittenml, onnxruntime, torch\n"
-                "print('BAD:'+'; '.join(bad) if bad else f'ok torch {torch.__version__} kittenml {m.version(\"kittenml\")}')\n")
-        r = subprocess.run([KITTEN_PY, "-c", code, str(reqs)], capture_output=True, text=True, timeout=120)
-        out = (r.stdout.strip().splitlines() or [""])[-1]
-        if r.returncode or out.startswith("BAD:"):
-            return "fail", out[4:] if out.startswith("BAD:") else (r.stderr.strip().splitlines() or ["error"])[-1]
-        return "ok", out[3:]
-
     @check("dependencies", "MCP time server")
     def _():
         servers = cfg.get("mcp_servers", [])
@@ -228,7 +205,7 @@ def run_checks(mode: str, cfg: dict) -> None:
     ptt = cfg.get("ptt", {})
     bdir = Path(ptt.get("bundles_dir", "deliverables/speech-models"))
     bdir = bdir if bdir.is_absolute() else APP / bdir
-    bundles = sorted(set(ptt.get("asr", {}).values()) | set(ptt.get("tts", {}).values()))
+    bundles = [b for b in (ptt.get("asr", ""), ptt.get("tts", "")) if b]
 
     def selftest(name: str) -> tuple[str, str]:
         m = json.loads((bdir / name / "manifest.json").read_text())
@@ -281,16 +258,6 @@ def run_checks(mode: str, cfg: dict) -> None:
             for b, (st, d) in zip(bundles, ex.map(selftest, bundles)):
                 results.append({"section": "data", "name": f"selftest {b}", "status": st, "detail": d, "ms": 0})
 
-    @check("data", "Replay recording")
-    def _():
-        rd = Path(os.environ.get("IWSIM_REPLAY_DIR", IWSIM / "replay"))
-        tl = json.loads((rd / "timeline.json").read_text())
-        page = rd / "speech-replay.html"
-        audio = [p for p in (rd / "audio").glob("*") if p.is_file()]
-        if not page.is_file():
-            return "fail", f"{page} missing"
-        return "ok", f"{len(tl.get('turns', tl.get('events', [])))} turns · {len(audio)} audio files · {rd}"
-
     @check("data", "embedding model (memory)")
     def _():
         c = Path(os.environ.get("FASTEMBED_CACHE_PATH", "/opt/fastembed_cache"))
@@ -318,28 +285,8 @@ def run_checks(mode: str, cfg: dict) -> None:
             return 0, str(getattr(e, "reason", e))
 
     llm = cfg.get("llm", {}).get("base_url", "")
-    backend = os.environ.get("IWSIM_SWITCH_BACKEND", "local")
-    swap = os.environ.get("IWSIM_SWAP_URL", "").rstrip("/")
-
-    @check("services", "model switch backend")
-    def _():
-        if backend != "llama-swap":
-            return "ok", f"{backend}" + (" (one LLM, no video)" if backend == "fixed" else "")
-        code, body = get(swap + "/v1/models")
-        if code != 200:
-            return "warn", f"llama-swap at {swap}: {'HTTP %s' % code if code else 'unreachable (' + body + ')'} — start it on the host (start-models.ps1)"
-        ids = [m.get("id") for m in json.loads(body).get("data", [])]
-        _, run = get(swap + "/running")
-        running = [f"{m.get('model')} ({m.get('state')})" for m in json.loads(run or "{}").get("running", [])]
-        want = [os.environ.get("IWSIM_QWEN_ID", "qwen3.8-flash-next"), os.environ.get("IWSIM_H3_ID", "minimax-h3")]
-        miss = [w for w in want if w not in ids]
-        return ("warn" if miss else "ok"), (f"llama-swap {swap}: models {', '.join(ids)}" + (f" · missing {', '.join(miss)}" if miss else "")
-                                            + f" · running: {', '.join(running) or 'none (loads on first use)'}")
-
     @check("services", "LLM endpoint")
     def _():
-        if backend == "llama-swap":
-            return "ok", f"{llm} via llama-swap — not probed (a request would load the model)"
         code, body = get(llm.rstrip("/") + "/models")
         if code != 200:
             return "warn", f"{llm}: {'HTTP %s' % code if code else 'unreachable (' + body + ')'} — chat needs an LLM (IWSIM_LLM_URL)"

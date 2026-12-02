@@ -1,5 +1,5 @@
-# The simulator: the same image as the Docker/Windows profile (docker/), CPU only. Push-to-talk ASR/TTS bundles
-# run in this pod on the CPU; the LLM is the iwsim-llm Service. Open it with
+# The simulator (docker/), CPU only: push-to-talk with the Parakeet v3 EN ASR and Kokoro EN TTS bundles in this pod;
+# the LLM is the iwsim-llm Service. Open it with
 #   kubectl port-forward svc/iwsim 8765:8765   ->  http://localhost:8765   (the mic needs localhost or https)
 apiVersion: apps/v1
 kind: Deployment
@@ -45,12 +45,8 @@ spec:
           image: iwsim-image
           args: ["serve"]
           env:
-            - {name: IWSIM_SWITCH_BACKEND, value: fixed}          # one LLM, no model switching / video
             - {name: IWSIM_LLM_URL, value: "http://iwsim-llm:8080/v1"}
-            - {name: IWSIM_QWEN_URL, value: "http://iwsim-llm:8080"}
             - name: IWSIM_LLM_MODEL
-              valueFrom: {configMapKeyRef: {name: iwsim-llm, key: LLM_ALIAS}}
-            - name: IWSIM_QWEN_ID
               valueFrom: {configMapKeyRef: {name: iwsim-llm, key: LLM_ALIAS}}
             - name: IWSIM_LLM_LABEL
               valueFrom: {configMapKeyRef: {name: iwsim-llm, key: LLM_LABEL}}

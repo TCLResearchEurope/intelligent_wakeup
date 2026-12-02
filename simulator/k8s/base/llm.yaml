@@ -1,5 +1,5 @@
-# LLM for the router, ask_expert, memory and typed chat: llama.cpp's OpenAI-compatible server.
-# Replaces gufo (HIP, EVO-X2 only). Model, context and GPU count come from the overlay.
+# LLM for chat, tools (ask_expert), memory: llama.cpp's OpenAI-compatible server (tool calling via --jinja).
+# Model and context: the iwsim-llm ConfigMap (kustomization.yaml).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -40,12 +40,12 @@ spec:
             - name: http
               containerPort: 8080
           resources:
-            requests: {cpu: "4", memory: 32Gi, nvidia.com/gpu: "1"}
-            limits: {cpu: "16", memory: 64Gi, nvidia.com/gpu: "1"}
-          startupProbe:                # weights stream from the NAS: Flash-Next is 111 GB
+            requests: {cpu: "4", memory: 16Gi, nvidia.com/gpu: "1"}
+            limits: {cpu: "16", memory: 32Gi, nvidia.com/gpu: "1"}
+          startupProbe:                # weights load from the NAS
             httpGet: {path: /health, port: http}
             periodSeconds: 10
-            failureThreshold: 180      # 30 min
+            failureThreshold: 60       # 10 min
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 10

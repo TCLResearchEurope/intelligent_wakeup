@@ -1,6 +1,5 @@
-"""Local multi-agent voice runtime.
+"""Intelligent Wakeup Simulator voice runtime.
 
-Front-end: MiniCPM-o 4.5 full-duplex (llama-omni-server /backend WebSocket) talks to the user.
-Back-end: a router LLM (Qwen3.8 on gufo) reads the live transcript, calls tools / MCP / other
-models, and injects results into the front-end's context, which then speaks them.
+Push-to-talk: Parakeet-TDT 0.6B v3 (ASR bundle, CPU) -> LLM with tools / MCP / long-term memory
+(OpenAI-compatible; on k8s Gemma 4 on llama.cpp) -> Kokoro-82M (TTS bundle, CPU). Plus typed chat.
 """

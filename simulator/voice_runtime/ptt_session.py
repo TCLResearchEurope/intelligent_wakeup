@@ -1,15 +1,16 @@
 """Push-to-talk mode: ASR and TTS models are loaded on demand, per turn.
 
-Press   -> the language's ASR and TTS bundles (deliverables/speech-models, `run.py --stdin`) start as separate
-           processes and load while the user speaks; the mic audio is buffered.
-Release -> the buffered audio goes to the ASR process, which then exits; the text takes the normal reply path
-           (TextSession: Qwen3.8, tools, memory, history); each finished sentence is spoken by the TTS process,
-           which exits after the last one. Nothing stays loaded between turns.
+English only: ASR = Parakeet-TDT 0.6B v3 bundle, TTS = Kokoro-82M EN bundle (deliverables/speech-models).
 
-Keep-warm policy: after a spoken turn both processes stay loaded until the next input. Speech in the same
-language reuses them (no load); speech in another language swaps them; a typed message unloads them (it
-needs no speech model); the client's Release button (`ptt_release`) unloads them on demand. The client is
-told the current state with `ptt_models` events (loaded bundles + their RSS).
+Press   -> the ASR and TTS bundles (`run.py --stdin`) start as separate processes and load while the user
+           speaks; the mic audio is buffered.
+Release -> the buffered audio goes to the ASR process; the text takes the normal reply path (ChatSession:
+           LLM, tools, memory, history); each finished sentence is spoken by the TTS process.
+
+Keep-warm policy: after a spoken turn both processes stay loaded until the next input, so the next press
+reuses them (no load); a typed message unloads them (it needs no speech model); the client's Release button
+(`ptt_release`) unloads them on demand. The client is told the current state with `ptt_models` events
+(loaded bundles + their RSS).
 
 Every stage is timed from the press and sent as one `ptt_timings` event after the turn:
 speaking, asr_load, tts_load, asr_decode, llm_wait, llm_prefill, llm_decode, tools, tts_first, tts_synth.
@@ -31,11 +32,10 @@ from typing import Any
 import httpx
 import numpy as np
 
-from .asr import StreamingAsr
 from .config import Config
 from .memory import MemoryService
 from .store import SessionStore
-from .text_session import AudioSink, EventSink, TextSession
+from .chat_session import AudioSink, ChatSession, EventSink
 from .tools import ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -153,7 +153,7 @@ class BundleProc:
 
 
 class BundleTts:
-    """TextSession's TTS interface (`await synth(text) -> float32 PCM at 24 kHz`) on a TTS bundle process."""
+    """ChatSession's TTS interface (`await synth(text) -> float32 PCM at 24 kHz`) on a TTS bundle process."""
 
     def __init__(self, proc: BundleProc):
         self.proc = proc
@@ -168,22 +168,24 @@ class BundleTts:
         return pcm
 
 
-class PttSession(TextSession):
-    def __init__(self, cfg: Config, llm: httpx.AsyncClient, registry: ToolRegistry, vad: StreamingAsr,
+LANG = "en"
+
+
+class PttSession(ChatSession):
+    def __init__(self, cfg: Config, llm: httpx.AsyncClient, registry: ToolRegistry,
                  on_event: EventSink, on_audio: AudioSink, store: SessionStore | None = None,
                  session_id: str = "", memory: MemoryService | None = None):
-        # tts=True only selects the spoken-reply system prompt; the real TTS is attached per turn
-        super().__init__(cfg, llm, registry, vad, None, on_event, tts=True, on_audio=on_audio,  # type: ignore[arg-type]
+        # spoken=True selects the spoken-reply system prompt; the TTS bundle is attached per turn
+        super().__init__(cfg, llm, registry, on_event, spoken=True, on_audio=on_audio,
                          store=store, session_id=session_id, memory=memory)
-        self.tts = None
         self._held = False
         self._buf: list[np.ndarray] = []
         self._turn: dict[str, Any] | None = None
         self._procs: set[BundleProc] = set()
-        self._warm: dict[str, Any] | None = None       # {"lang", "asr", "tts"} kept loaded after a spoken turn
+        self._warm: dict[str, Any] | None = None       # {"asr", "tts"} kept loaded after a spoken turn
 
     async def start(self) -> None:
-        await self._emit({"type": "ready", "mode": "ptt", "langs": sorted(self.cfg.ptt.asr)})
+        await self._emit({"type": "ready", "mode": "ptt", "langs": [LANG]})
 
     async def push_audio(self, pcm16k: np.ndarray) -> None:
         if self._held:
@@ -191,7 +193,7 @@ class PttSession(TextSession):
 
     async def control(self, data: dict[str, Any]) -> None:
         if data.get("type") == "ptt_down":
-            await self._down(str(data.get("lang") or "en"))
+            await self._down()
         elif data.get("type") == "ptt_up":
             await self._up()
         elif data.get("type") == "ptt_release":
@@ -218,7 +220,7 @@ class PttSession(TextSession):
         w = self._warm
         if w and all(p is None or p.alive for p in (w["asr"], w["tts"])):
             procs = [p for p in (w["asr"], w["tts"]) if p]
-            await self._emit({"type": "ptt_models", "loaded": True, "lang": w["lang"], "reason": reason,
+            await self._emit({"type": "ptt_models", "loaded": True, "lang": LANG, "reason": reason,
                               "models": [{"role": p.role, "bundle": p.name, "rss_mb": p.rss_mb(),
                                           "ready": p.t_ready is not None} for p in procs]})
         else:
@@ -246,25 +248,25 @@ class PttSession(TextSession):
                           "mem_available_gib": [avail0, avail1]})
 
     # ------------------------------------------------------------------ press / release
-    async def _down(self, lang: str) -> None:
+    async def _down(self) -> None:
         if self._held:
             return
-        lang = lang if lang in self.cfg.ptt.asr else "en"
+        lang = LANG
         self._held, self._buf = True, []
         t_press = time.perf_counter()
         w = self._warm
-        if w and w["lang"] == lang and all(p is None or p.alive for p in (w["asr"], w["tts"])):
+        if w and all(p is None or p.alive for p in (w["asr"], w["tts"])):
             # kept loaded since the last spoken turn: nothing to load
             self._turn = {"lang": lang, "t_press": t_press, "asr": w["asr"], "tts": w["tts"], "reused": True}
             await self._emit({"type": "ptt_state", "state": "listening", "lang": lang, "reused": True,
                               "asr": w["asr"].name, "tts": w["tts"].name if w["tts"] else None})
             return
         if w:
-            await self._unload(f"switching to {lang}" if w["lang"] != lang else "reload")
-        asr = BundleProc(self.cfg.ptt.asr[lang], "asr", self.cfg)
-        tts = BundleProc(self.cfg.ptt.tts[lang], "tts", self.cfg) if lang in self.cfg.ptt.tts else None
+            await self._unload("reload")
+        asr = BundleProc(self.cfg.ptt.asr, "asr", self.cfg)
+        tts = BundleProc(self.cfg.ptt.tts, "tts", self.cfg) if self.cfg.ptt.tts else None
         self._turn = {"lang": lang, "t_press": t_press, "asr": asr, "tts": tts, "reused": False}
-        self._warm = {"lang": lang, "asr": asr, "tts": tts}
+        self._warm = {"asr": asr, "tts": tts}
         procs = [p for p in (asr, tts) if p]
         self._procs.update(procs)
         try:

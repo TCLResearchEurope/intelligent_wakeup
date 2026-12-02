@@ -4,17 +4,16 @@
 #   check [quick|full]  boot checks only (exit code 1 on failure)
 #   shell               a shell inside the image
 set -u
-: "${IWSIM_LLM_URL:=http://host.docker.internal:8080/v1}"
-: "${IWSIM_LLM_MODEL:=qwen3.8-flash-next}"
-: "${IWSIM_SWITCH_BACKEND:=llama-swap}"
-: "${IWSIM_SWAP_URL:=http://host.docker.internal:8080}"
+: "${IWSIM_LLM_URL:=http://iwsim-llm:8080/v1}"     # k8s Service; any OpenAI-compatible endpoint works
+: "${IWSIM_LLM_MODEL:=gemma-4-26b-a4b-it}"
+: "${IWSIM_LLM_LABEL:=Gemma 4 26B-A4B}"
 : "${IWSIM_MEMORY:=true}"
 : "${IWSIM_WEATHER:=true}"
 : "${IWSIM_PTT_THREADS:=4}"
 : "${IWSIM_TZ:=Europe/Warsaw}"
 : "${IWSIM_CHECK:=auto}"            # auto = full on the first boot of this image (per data volume), then quick
 : "${IWSIM_CHECK_STRICT:=1}"        # 1 = do not start the server when a check fails
-export IWSIM_LLM_URL IWSIM_LLM_MODEL IWSIM_SWITCH_BACKEND IWSIM_SWAP_URL IWSIM_MEMORY IWSIM_WEATHER IWSIM_PTT_THREADS IWSIM_TZ
+export IWSIM_LLM_URL IWSIM_LLM_MODEL IWSIM_LLM_LABEL IWSIM_MEMORY IWSIM_WEATHER IWSIM_PTT_THREADS IWSIM_TZ
 export IWSIM_CONFIG=/tmp/iwsim-config.toml IWSIM_CHECK_REPORT=/app/data/checks/boot-check.json
 cd /app
 python -c 'import os,sys; open(sys.argv[2],"w").write(os.path.expandvars(open(sys.argv[1]).read()))' \

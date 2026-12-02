@@ -1,17 +1,7 @@
 # Intelligent Wakeup Simulator, container profile. The entrypoint expands ${VARS} from the environment
 # (defaults in docker/entrypoint.sh) and writes /tmp/iwsim-config.toml.
-# CPU only: push-to-talk with the speech bundles + typed chat. The LLM (and MiniMax H3) run outside the
-# container -- on Windows: gufo.exe behind llama-swap (docker/windows/).
-
-[asr]                      # VAD only; push-to-talk runs the ASR bundles below
-vad_model = "/srv/llm/speech-bundles/asr-multi-parakeet-tdt-0.6b-v3-int8/silero_vad.onnx"
-load_recognizer = false
-
-[voxtral]                  # streaming STT needs the Linux GPU build
-enabled = false
-
-[tts]                      # cascade-mode Kokoro; push-to-talk uses the TTS bundles
-enabled = false
+# CPU only: push-to-talk (Parakeet v3 EN ASR + Kokoro EN TTS bundles) + typed chat. The LLM runs outside the
+# container (k8s: Service iwsim-llm, llama.cpp + Gemma 4).
 
 [memory]
 enabled = ${IWSIM_MEMORY}
@@ -20,11 +10,11 @@ dir = "data/memory"
 [llm]
 base_url = "${IWSIM_LLM_URL}"
 model = "${IWSIM_LLM_MODEL}"
+label = "${IWSIM_LLM_LABEL}"
 
 [tools]
 weather = ${IWSIM_WEATHER}  # open-meteo.com (needs internet)
 expert = true
-video_url = ""
 
 [server]
 host = "0.0.0.0"
@@ -34,18 +24,8 @@ db = "data/iwsim.db"
 [ptt]
 bundles_dir = "/app/deliverables/speech-models"
 threads = ${IWSIM_PTT_THREADS}
-
-[ptt.asr]
-en = "asr-multi-parakeet-tdt-0.6b-v3-int8"
-de = "asr-multi-parakeet-tdt-0.6b-v3-int8"
-fr = "asr-multi-parakeet-tdt-0.6b-v3-int8"
-zh = "asr-multi-qwen3-asr-0.6b-int8"
-
-[ptt.tts]
-en = "tts-en-kokoro-82m-v1.0-int8"
-de = "tts-de-kittentts2-nano"
-fr = "tts-fr-kittentts2-mini"
-zh = "tts-zh-kokoro-82m-v1.1-zh-fp32"
+asr = "asr-multi-parakeet-tdt-0.6b-v3-int8"
+tts = "tts-en-kokoro-82m-v1.0-int8"
 
 [[mcp_servers]]
 name = "time"
