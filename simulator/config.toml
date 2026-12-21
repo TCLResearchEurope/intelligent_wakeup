@@ -1,0 +1,37 @@
+# Copy to config.toml and pass with --config. Every key is optional; defaults in voice_runtime/config.py.
+# Local run against the cluster's LLM:  kubectl port-forward svc/iwsim-llm 8080:8080
+
+[llm]                                          # OpenAI-compatible (k8s: llama.cpp + Gemma 4, Service iwsim-llm)
+base_url = "http://127.0.0.1:8080/v1"
+model = "gemma-4-26b-a4b-it"
+label = "Gemma 4 26B-A4B"
+
+[chat]
+max_tokens = 600
+temperature = 0.3
+tool_filler = "One moment."                    # spoken when a tool call starts before any text; "" to disable
+
+[ptt]                                          # English push-to-talk bundles (deliverables/speech-models)
+threads = 4
+asr = "asr-multi-parakeet-tdt-0.6b-v3-int8"
+tts = "tts-en-kokoro-82m-v1.0-int8"
+
+[memory]                                       # long-term memory across sessions (Mem0)
+enabled = true
+dir = "data/memory"                            # embedded Qdrant + Mem0 history
+inline_max = 30                                # up to this many: all memories go in every prompt
+idle_s = 15                                    # write queued turns after this much quiet
+
+[tools]
+weather = true                                 # open-meteo.com
+expert = false                                 # ask_expert = the same LLM again; enable only with a bigger model
+
+[server]
+host = "127.0.0.1"
+port = 8765
+
+# MCP servers (stdio). Their tools appear to the LLM as <name>__<tool>.
+[[mcp_servers]]
+name = "time"
+command = "uvx"
+args = ["mcp-server-time", "--local-timezone", "Europe/Warsaw"]

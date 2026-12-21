@@ -1,0 +1,33 @@
+# Intelligent Wakeup Simulator, container profile. The entrypoint expands ${VARS} from the environment
+# (defaults in docker/entrypoint.sh) and writes /tmp/iwsim-config.toml.
+# CPU only: push-to-talk (Parakeet v3 EN ASR + Kokoro EN TTS bundles) + typed chat. The LLM runs outside the
+# container (k8s: Service iwsim-llm, llama.cpp + Gemma 4).
+
+[memory]
+enabled = ${IWSIM_MEMORY}
+dir = "data/memory"
+
+[llm]
+base_url = "${IWSIM_LLM_URL}"
+model = "${IWSIM_LLM_MODEL}"
+label = "${IWSIM_LLM_LABEL}"
+
+[tools]
+weather = ${IWSIM_WEATHER}  # open-meteo.com (needs internet)
+expert = false             # same LLM: a second round for nothing (measured +2-3 s)
+
+[server]
+host = "0.0.0.0"
+port = 8765
+db = "data/iwsim.db"
+
+[ptt]
+bundles_dir = "/app/deliverables/speech-models"
+threads = ${IWSIM_PTT_THREADS}
+asr = "asr-multi-parakeet-tdt-0.6b-v3-int8"
+tts = "tts-en-kokoro-82m-v1.0-int8"
+
+[[mcp_servers]]
+name = "time"
+command = "/opt/mcp-time/bin/mcp-server-time"
+args = ["--local-timezone", "${IWSIM_TZ}"]
