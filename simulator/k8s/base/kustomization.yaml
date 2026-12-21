@@ -1,0 +1,33 @@
+# Intelligent Wakeup Simulator on the k8s cluster (default namespace).
+#   iwsim-llm  llama.cpp server (CUDA): Gemma 4 26B-A4B-it QAT Q4_0 on 1 x RTX 3090 (dragon / giant)
+#   iwsim      the simulator (web UI, push-to-talk: Parakeet v3 EN ASR + Kokoro EN TTS on CPU, memory, boot checks)
+# Deploy:  kubectl apply -k k8s/base
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: intelligent-wakeup-sim
+    includeSelectors: false
+resources:
+  - llm.yaml
+  - sim.yaml
+images:
+  - name: iwsim-image
+    newName: gitlab-registry.tcl-research.pl/tcl-research/voice-assistant-for-tvs/intelligent_wakeup-sim
+    newTag: 20261202-ffa0626  # the version docker/build.sh --push printed
+  - name: llama-cpp-cuda-image
+    # llama.cpp b11719, CUDA 12.8, sm_80/86/89/120 (already used on this cluster); server at
+    # /opt/llama.cpp/build-cuda/bin/llama-server
+    newName: gitlab-registry.tcl-research.pl/tcl-research/auto-ml/devine/tclq-llm
+    newTag: llamacpp-b11719-cu128-server
+configMapGenerator:
+  - name: iwsim-llm
+    literals:
+      # paths are inside the pod: /work = $NAS_ROOT (hostPath in llm.yaml / sim.yaml)
+      # Google's QAT Q4_0 GGUF (14.4 GB): MoE, 4B active parameters -> fast decode for spoken replies
+      - LLM_MODEL=/work/models/gemma-4-26B-A4B-it-qat-q4_0/gemma-4-26B_q4_0-it.gguf
+      - LLM_ALIAS=gemma-4-26b-a4b-it       # model id the chat / memory / opencode ask for
+      - LLM_LABEL=Gemma 4 26B-A4B          # shown in the web UI
+      - LLM_CTX=65536
+      - LLM_PARALLEL=1                     # one slot: chat and memory writes queue; ctx is split across slots
+      - LLM_ARGS=--reasoning-budget 0      # thinking off: lower latency for voice
