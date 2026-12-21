@@ -1,4 +1,7 @@
-"""Chat session: the reply path shared by push-to-talk and typed input.
+"""
+This code was developed by TCL Research Europe.
+
+Chat session: the reply path shared by push-to-talk and typed input.
 
 User text -> LLM (streamed, OpenAI-compatible) with tools / MCP and long-term memory -> text events, and, when a
 TTS is attached (push-to-talk attaches the Kokoro bundle per turn), each finished sentence is synthesized while the

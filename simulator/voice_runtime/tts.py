@@ -1,4 +1,7 @@
-"""Text preparation for the TTS (Kokoro EN bundle, deliverables/speech-models/tts-en-kokoro-82m-v1.0-int8).
+"""
+This code was developed by TCL Research Europe.
+
+Text preparation for the TTS (Kokoro EN bundle, deliverables/speech-models/tts-en-kokoro-82m-v1.0-int8).
 
 The streamed LLM reply is cut into speakable pieces (SentenceChunker) so the first sentence is synthesized
 while the LLM keeps writing, and symbols the G2P would read literally are spelled out (clean_for_speech:

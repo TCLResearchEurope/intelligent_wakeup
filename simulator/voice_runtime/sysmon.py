@@ -1,4 +1,7 @@
-"""Live system metrics for the UI (1 Hz, 2 min history), straight from /proc and amdgpu sysfs.
+"""
+This code was developed by TCL Research Europe.
+
+Live system metrics for the UI (1 Hz, 2 min history), straight from /proc and amdgpu sysfs.
 
 GPU load on this APU: `gpu_busy_percent` and gpu_metrics `average_gfx_activity` both read 100%
 even with every GPU process stopped (measured), so they are not shown. Real load signals are

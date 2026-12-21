@@ -1,4 +1,7 @@
-"""Push-to-talk mode: ASR and TTS models are loaded on demand, per turn.
+"""
+This code was developed by TCL Research Europe.
+
+Push-to-talk mode: ASR and TTS models are loaded on demand, per turn.
 
 English only: ASR = Parakeet-TDT 0.6B v3 bundle, TTS = Kokoro-82M EN bundle (deliverables/speech-models).
 

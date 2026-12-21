@@ -1,4 +1,7 @@
-"""Shared runner for the speech-model bundles (owner: devops).
+"""
+This code was developed by TCL Research Europe.
+
+Shared runner for the speech-model bundles (owner: devops).
 
 Every bundle directory holds `manifest.json` + a 5-line `run.py` that calls `main(bundle_dir)` here.
 The manifest's `runtime.engine` selects the engine; `runtime.config` holds the engine arguments, where a

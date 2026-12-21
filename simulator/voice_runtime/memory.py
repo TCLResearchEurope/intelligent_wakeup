@@ -1,4 +1,7 @@
-"""Long-term memory across sessions: Mem0 (LLM fact extraction + vector search).
+"""
+This code was developed by TCL Research Europe.
+
+Long-term memory across sessions: Mem0 (LLM fact extraction + vector search).
 
 - LLM: the chat LLM (OpenAI-compatible, json_object responses; on k8s the llama.cpp server).
 - Embeddings: fastembed on CPU (multilingual MiniLM, 384-d) -- no GPU budget used.

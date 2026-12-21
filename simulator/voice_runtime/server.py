@@ -1,4 +1,7 @@
-"""Voice interface: serves the browser client and bridges its WebSocket to a push-to-talk session.
+"""
+This code was developed by TCL Research Europe.
+
+Voice interface: serves the browser client and bridges its WebSocket to a push-to-talk session.
 
 WebSocket /ws protocol
   client -> server  binary: Int16 LE PCM, 16 kHz mono mic audio (buffered while the talk button is held)

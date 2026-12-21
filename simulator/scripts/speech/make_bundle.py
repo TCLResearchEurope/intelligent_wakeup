@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Assemble / verify a speech-model bundle (owner: devops). Stdlib only.
+"""
+This code was developed by TCL Research Europe.
+
+Assemble / verify a speech-model bundle (owner: devops). Stdlib only.
 
 A bundle = repo dir `deliverables/speech-models/<name>/` (manifest.json, run.py, README.md) + weights dir
 `/srv/llm/speech-bundles/<name>/` (manifest `weights_dir`). The manifest's `build.sources` list says where each
@@ -31,7 +34,10 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DELIV = os.path.join(REPO, "deliverables", "speech-models")
 RUN_PY = '''#!/usr/bin/env python3
-"""Run this bundle: see README.md here and ../README.md. `run.py --help`."""
+"""
+This code was developed by TCL Research Europe.
+
+Run this bundle: see README.md here and ../README.md. `run.py --help`."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "_runtime"))

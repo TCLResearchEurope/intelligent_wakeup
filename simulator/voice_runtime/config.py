@@ -1,4 +1,7 @@
-"""Runtime configuration (defaults + optional TOML override, see config.example.toml)."""
+"""
+This code was developed by TCL Research Europe.
+
+Runtime configuration (defaults + optional TOML override, see config.example.toml)."""
 from __future__ import annotations
 
 import tomllib

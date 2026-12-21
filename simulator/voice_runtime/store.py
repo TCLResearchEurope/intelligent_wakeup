@@ -1,4 +1,7 @@
-"""Conversation sessions in SQLite (data/iwsim.db): list, resume, rename, delete."""
+"""
+This code was developed by TCL Research Europe.
+
+Conversation sessions in SQLite (data/iwsim.db): list, resume, rename, delete."""
 from __future__ import annotations
 
 import json

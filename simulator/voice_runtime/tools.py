@@ -1,4 +1,7 @@
-"""Tools the LLM can call: built-ins (time, weather, ask_expert) and MCP servers (stdio).
+"""
+This code was developed by TCL Research Europe.
+
+Tools the LLM can call: built-ins (time, weather, ask_expert) and MCP servers (stdio).
 
 A tool returns text that goes back to the LLM as the tool result, in the same turn.
 """

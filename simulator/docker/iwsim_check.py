@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Intelligent Wakeup Simulator container: boot checks (integrity, dependencies, data, services).
+"""
+This code was developed by TCL Research Europe.
+
+Intelligent Wakeup Simulator container: boot checks (integrity, dependencies, data, services).
 
   iwsim_check.py --make-manifest          # at image build: hash every shipped file into MANIFEST.json
   iwsim_check.py [--mode quick|full]      # at boot (entrypoint) or by hand: `docker run ... check`
