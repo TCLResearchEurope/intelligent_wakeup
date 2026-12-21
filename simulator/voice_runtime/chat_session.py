@@ -3,9 +3,9 @@ This code was developed by TCL Research Europe.
 
 Chat session: the reply path shared by push-to-talk and typed input.
 
-User text -> LLM (streamed, OpenAI-compatible) with tools / MCP and long-term memory -> text events, and, when a
-TTS is attached (push-to-talk attaches the Kokoro bundle per turn), each finished sentence is synthesized while the
-LLM keeps writing. Every turn reports its latency.
+User text -> LLM (streamed, OpenAI-compatible) with tools / MCP and long-term memory -> text events,
+and, when a TTS is attached (push-to-talk attaches the Kokoro bundle per turn), each finished
+sentence is synthesized while the LLM keeps writing. Every turn reports its latency.
 """
 from __future__ import annotations
 
@@ -33,30 +33,62 @@ AudioSink = Callable[[np.ndarray], Awaitable[None] | None]
 
 
 class Tts(Protocol):
-    async def synth(self, text: str) -> np.ndarray: ...      # float32 PCM, 24 kHz
+    """Text-to-speech engine that a chat session can speak its replies with."""
+
+    async def synth(self, text: str) -> np.ndarray:
+        """Synthesize one piece of text.
+
+        Args:
+            text: Text to speak, typically one sentence.
+
+        Returns:
+            Float32 PCM audio at 24 kHz.
+        """
 
 
 class ChatSession:
-    def __init__(self, cfg: Config, llm: httpx.AsyncClient, registry: ToolRegistry, on_event: EventSink,
-                 spoken: bool = False, on_audio: AudioSink | None = None,
-                 store: SessionStore | None = None, session_id: str = "",
-                 memory: MemoryService | None = None):
+    """One conversation: streams LLM replies with tools and memory, optionally spoken by a TTS.
+
+    Args:
+        cfg: Runtime configuration.
+        llm: HTTP client for the OpenAI-compatible LLM endpoint.
+        registry: Tools offered to the LLM.
+        on_event: Callback receiving UI events (text deltas, tool results, latency, errors).
+        spoken: Append the spoken-reply instructions to the system prompt.
+        on_audio: Callback receiving synthesized PCM chunks when a TTS is attached.
+        store: Session store for transcripts and earlier turns of a resumed session.
+        session_id: Id of the session in `store`.
+        memory: Long-term memory used for recall and for queuing turns to remember.
+    """
+
+    def __init__(
+        self,
+        cfg: Config,
+        llm: httpx.AsyncClient,
+        registry: ToolRegistry,
+        on_event: EventSink,
+        spoken: bool = False,
+        on_audio: AudioSink | None = None,
+        store: SessionStore | None = None,
+        session_id: str = "",
+        memory: MemoryService | None = None,
+    ):
         self.cfg, self.llm, self.registry = cfg, llm, registry
         self.on_event = on_event
-        self.tts: Tts | None = None         # attached per turn by push-to-talk
+        self.tts: Tts | None = None  # attached per turn by push-to-talk
         self.on_audio = on_audio
         self._speaker: asyncio.Task | None = None
         self.store, self.session_id, self.memory = store, session_id, memory
         self.t0 = time.perf_counter()
         prompt = cfg.chat.system_prompt + (cfg.chat.spoken_suffix if spoken else "")
         self.messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
-        if store and session_id:                         # resumed session: earlier turns
+        if store and session_id:  # resumed session: earlier turns
             self.messages += store.history(session_id)
         self._turn_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task] = set()
-        self._gen = 0               # bumped to abandon the reply being generated
-        # perf_counter marks of the last reply (LLM request/first token/done, server usage, TTS start/end);
-        # push-to-talk turns them into a per-stage timing breakdown
+        self._gen = 0  # bumped to abandon the reply being generated
+        # perf_counter marks of the last reply (LLM request/first token/done, server usage,
+        # TTS start/end); push-to-talk turns them into a per-stage timing breakdown
         self.marks: dict[str, Any] = {}
 
     def _t(self) -> float:
@@ -79,6 +111,7 @@ class ChatSession:
         async def run():
             async with self._turn_lock:
                 await self._reply(text, now, now)
+
         t = asyncio.create_task(run())
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
@@ -97,7 +130,8 @@ class ChatSession:
         if self.store:
             self.store.add(self.session_id, "user", text)
         # Recalled memories go in a system message right before this user turn: the prompt
-        # prefix (system prompt, tools, history) stays identical, so the server's prompt cache still hits.
+        # prefix (system prompt, tools, history) stays identical, so the server's prompt cache still
+        # hits.
         mems = await self.memory.recall(text) if self.memory else []
         if mems:
             await self._emit({"type": "memories", "items": mems})
@@ -119,21 +153,27 @@ class ChatSession:
             self._speaker = asyncio.create_task(self._speak(speech_q, audio_marks))
         for _round in range(MAX_TOOL_ROUNDS + 1):
             req = self.messages[:user_idx] + mem_msg + self.messages[user_idx:]
-            body: dict[str, Any] = {"model": self.cfg.llm.model, "messages": req,
-                                    "stream": True, "max_tokens": self.cfg.chat.max_tokens,
-                                    "temperature": self.cfg.chat.temperature,
-                                    "stream_options": {"include_usage": True}}
+            body: dict[str, Any] = {
+                "model": self.cfg.llm.model,
+                "messages": req,
+                "stream": True,
+                "max_tokens": self.cfg.chat.max_tokens,
+                "temperature": self.cfg.chat.temperature,
+                "stream_options": {"include_usage": True},
+            }
             if tools and _round < MAX_TOOL_ROUNDS:
                 body["tools"] = tools
             content, calls = "", {}
-            rnd: dict[str, Any] = {"t_req": time.perf_counter()}     # one LLM round: request, first token, end
+            rnd: dict[str, Any] = {
+                "t_req": time.perf_counter()
+            }  # one LLM round: request, first token, end
             marks.setdefault("rounds", []).append(rnd)
             marks.setdefault("t_req", rnd["t_req"])
             try:
                 async with self.llm.stream("POST", "/chat/completions", json=body) as r:
                     r.raise_for_status()
                     async for line in r.aiter_lines():
-                        if gen != self._gen:            # interrupted by the user
+                        if gen != self._gen:  # interrupted by the user
                             break
                         if not line.startswith("data:"):
                             continue
@@ -143,12 +183,14 @@ class ChatSession:
                         chunk = json.loads(data)
                         if chunk.get("usage"):
                             rnd["usage"] = chunk["usage"]
-                            marks.setdefault("usage", chunk["usage"])      # first round
+                            marks.setdefault("usage", chunk["usage"])  # first round
                         choices = chunk.get("choices") or []
                         if not choices:
                             continue
                         delta = choices[0].get("delta", {})
-                        if (delta.get("content") or delta.get("tool_calls")) and "t_first" not in rnd:
+                        if (
+                            delta.get("content") or delta.get("tool_calls")
+                        ) and "t_first" not in rnd:
                             rnd["t_first"] = time.perf_counter()
                         if delta.get("content"):
                             if t_first is None:
@@ -157,13 +199,26 @@ class ChatSession:
                             if speech_q is not None:
                                 for piece in chunker.feed(delta["content"]):
                                     speech_q.put_nowait(piece)
-                            await self._emit({"type": "assistant_delta", "text": delta["content"]})
-                        if (delta.get("tool_calls") and speech_q is not None and not reply
-                                and not content and not said_filler and self.cfg.chat.tool_filler):
-                            said_filler = True     # nothing spoken yet and a tool is starting
+                            await self._emit(
+                                {"type": "assistant_delta", "text": delta["content"]}
+                            )
+                        if (
+                            delta.get("tool_calls")
+                            and speech_q is not None
+                            and not reply
+                            and not content
+                            and not said_filler
+                            and self.cfg.chat.tool_filler
+                        ):
+                            said_filler = (
+                                True  # nothing spoken yet and a tool is starting
+                            )
                             speech_q.put_nowait(self.cfg.chat.tool_filler)
                         for tc in delta.get("tool_calls") or []:
-                            c = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
+                            c = calls.setdefault(
+                                tc.get("index", 0),
+                                {"id": "", "name": "", "arguments": ""},
+                            )
                             c["id"] = tc.get("id") or c["id"]
                             fn = tc.get("function") or {}
                             c["name"] += fn.get("name") or ""
@@ -177,32 +232,59 @@ class ChatSession:
             reply += content
             if gen != self._gen:
                 break
-            if speech_q is not None:           # say the preamble ("I'll check...") before tools run
+            if (
+                speech_q is not None
+            ):  # say the preamble ("I'll check...") before tools run
                 for piece in chunker.flush():
                     speech_q.put_nowait(piece)
             if not calls:
                 break
             # run tools, feed results back, continue the same turn
             tc_list = [calls[i] for i in sorted(calls)]
-            self.messages.append({"role": "assistant", "content": content, "tool_calls": [
-                {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
-                for c in tc_list]})
+            self.messages.append(
+                {
+                    "role": "assistant",
+                    "content": content,
+                    "tool_calls": [
+                        {
+                            "id": c["id"],
+                            "type": "function",
+                            "function": {
+                                "name": c["name"],
+                                "arguments": c["arguments"],
+                            },
+                        }
+                        for c in tc_list
+                    ],
+                }
+            )
             for c in tc_list:
                 result = await self._call_tool(c["name"], c["arguments"])
-                self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
+                self.messages.append(
+                    {"role": "tool", "tool_call_id": c["id"], "content": result}
+                )
         self.messages.append({"role": "assistant", "content": reply})
         t_done = time.perf_counter()
         marks["t_first"], marks["t_llm_done"] = t_first, t_done
-        lat = {"stt_final": t_text - t_end, "first_token": (t_first or t_done) - t_end,
-               "done": t_done - t_end}
+        lat = {
+            "stt_final": t_text - t_end,
+            "first_token": (t_first or t_done) - t_end,
+            "done": t_done - t_end,
+        }
         r0 = (marks.get("rounds") or [{}])[0]
-        if r0.get("t_first"):             # LLM split (first round): request sent -> first token -> last token
+        if r0.get(
+            "t_first"
+        ):  # LLM split (first round): request sent -> first token -> last token
             lat["prefill"] = r0["t_first"] - r0["t_req"]
             lat["decode"] = r0["t_end"] - r0["t_first"]
             lat["llm_rounds"] = len(marks["rounds"])
             u = r0.get("usage") or {}
-            for k_out, k_in in (("prompt_tokens", "prompt_tokens"), ("completion_tokens", "completion_tokens"),
-                                ("prefill_tps", "prompt_tokens_per_second"), ("decode_tps", "completion_tokens_per_second")):
+            for k_out, k_in in (
+                ("prompt_tokens", "prompt_tokens"),
+                ("completion_tokens", "completion_tokens"),
+                ("prefill_tps", "prompt_tokens_per_second"),
+                ("decode_tps", "completion_tokens_per_second"),
+            ):
                 if u.get(k_in) is not None:
                     lat[k_out] = u[k_in]
         if gen != self._gen:
@@ -219,7 +301,9 @@ class ChatSession:
                 lat["first_audio"] = audio_marks["first"] - t_end
                 lat["first_sentence"] = audio_marks["first_text"]
         await self._emit({"type": "assistant_text", "text": reply})
-        lat_out = {k: round(v, 3) if isinstance(v, float) else v for k, v in lat.items()}
+        lat_out = {
+            k: round(v, 3) if isinstance(v, float) else v for k, v in lat.items()
+        }
         await self._emit({"type": "turn_latency", **lat_out})
         if self.store:
             self.store.add(self.session_id, "assistant", reply, latency=lat_out)
@@ -238,8 +322,13 @@ class ChatSession:
             result = await tool.fn(args, lambda *_: None)
         except Exception as e:
             result = f"ERROR: {type(e).__name__}: {e}"
-        ev = {"name": name, "args": args, "result": result, "ok": not result.startswith("ERROR"),
-              "ms": round((time.perf_counter() - t0) * 1000)}
+        ev = {
+            "name": name,
+            "args": args,
+            "result": result,
+            "ok": not result.startswith("ERROR"),
+            "ms": round((time.perf_counter() - t0) * 1000),
+        }
         await self._emit({"type": "tool_result", **ev})
         if self.store:
             self.store.add(self.session_id, "tool", result, **ev)
@@ -262,6 +351,7 @@ class ChatSession:
                 await res
 
     async def close(self) -> None:
+        """Cancel speech in progress and wait for pending typed-input replies to finish."""
         if self._speaker and not self._speaker.done():
             self._speaker.cancel()
         for t in list(self._tasks):
